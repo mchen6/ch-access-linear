@@ -12,6 +12,7 @@
   "busy": "another pack 2 run on this machine was writing",
   "scope": "This Linear key can't create issues or comments, so this issue and the rest of the run are drafts.",
   "rate": "Linear's rate limit was reached, so nothing more was written in this run; the rest are drafts.",
+  "teamUnread": "Linear didn't return the team in your settings, so nothing more was written in this run; the rest are drafts.",
   "unknown": {
     "create": "Linear didn't confirm this issue, so it may have been made. Check the team before adding it by hand.",
     "comment": "Linear didn't confirm this comment, so it may have been made. Check the team before adding it by hand."

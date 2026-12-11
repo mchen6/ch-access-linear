@@ -27,12 +27,13 @@ const entryOf = (over = {}) => ({
   frames: [{file: 'lib/retry.js', function: 'retry', line: 12}], owner: {assignedTo: null},
   linear: {match: null, possibleMatch: null}, ...over
 });
-const inputOf = (over = {}) => ({org: ORG, entry: entryOf(), window: {from: '2026-12-03T12:00:00Z', to: '2026-12-10T12:00:00Z'}, team: TEAM, notAfter: NOW + 30000, ...over});
+const inputOf = (over = {}) => ({org: ORG, entry: entryOf(), window: {from: '2026-12-03T12:00:00Z', to: '2026-12-10T12:00:00Z'}, notAfter: NOW + 30000, ...over});
 // the composer stands in for issue-report's draftOf: fixed words, the title slot and this issue's link once
 const compose = (entry) => ({kind: 'issue', title: entry.title, body: [`Seen ${entry.count} times.`, `Sentry issue: ${entry.link}`].join('\n')});
 
 const holder = (over = {}) => A.listItem({uuid: A.uuidOf(1), id: 'ENG-1', description: `Sentry issue: [${LINK}](<${LINK}>)`, ...over});
 const linearOf = (over = {}) => (tool, args, n) => {
+  if (tool === 'get_team') return over.team ? over.team(args, n) : A.getTeamAnswer();
   if (tool === 'list_issues' && 'query' in args) return over.search ? over.search(args, n) : A.listIssuesAnswer([]);
   if (tool === 'list_issues') return over.readBack ? over.readBack(args, n) : A.listIssuesAnswer([]);
   if (tool === 'save_issue') return over.save ? over.save(args, n) : A.saveIssueAnswer({uuid: MADE, id: 'ENG-7', teamId: TEAM, url: URL_FULL});
@@ -41,8 +42,8 @@ const linearOf = (over = {}) => (tool, args, n) => {
 const noSentry = () => { throw new Error('no Sentry call is expected'); };
 
 // one setup: the stand-in, the fake store and the tool, with the clock, store failures and the composer injectable
-function setupOn({kind, linear = {}, clock = () => NOW, fail, openStore, scopes = makeScopes(), composer = compose} = {}) {
-  const s = makeStandIn({linear: linearOf(linear), sentry: noSentry, clock});
+function setupOn({kind, settings = {'ch-access-linear': {linearTeam: 'ENG'}}, linear = {}, clock = () => NOW, fail, openStore, scopes = makeScopes(), composer = compose} = {}) {
+  const s = makeStandIn({linear: linearOf(linear), sentry: noSentry, clock, settings});
   const st = makeStore(kind, {clock, fail});
   const lastHop = (ctx, {notAfter}) => makeLastHop({...partsOf(ctx, {notAfter, clock}), plain: (x) => x});
   const createIssue = makeCreateIssue({
@@ -77,6 +78,48 @@ both('a create sends the composed text byte for byte, records it made, and answe
   assert.strictEqual(t.s.violations.length, 0);
 });
 
+both('the team is the linearTeam setting\'s, looked up first on every call: the issue goes to the team get_team answers', async (setup) => {
+  const OTHER = A.uuidOf(50);
+  const t = setup({linear: {team: () => A.getTeamAnswer({id: OTHER.toUpperCase()}), save: () => A.saveIssueAnswer({uuid: MADE, id: 'ENG-7', teamId: OTHER, url: URL_FULL})}});
+  const r = await t.run();
+  assert.deepStrictEqual(r, {written: true, kind: 'create', linearId: MADE, identifier: 'ENG-7', url: URL_FULL, teamId: OTHER});
+  const calls = t.linearCalls();
+  assert.deepStrictEqual([calls[0].tool, calls[0].args], ['get_team', {query: 'ENG'}]);
+  assert.strictEqual(calls.filter((c) => c.tool === 'get_team').length, 1);
+  assert.strictEqual(t.saves()[0].args.team, OTHER);
+  assert.deepStrictEqual([...t.st.intents.values()], []);
+  assert.strictEqual(t.st.made.get(KEY).teamId, OTHER);
+});
+
+both('an input that names a team is refused before any call: the caller has no say in the team', async (setup) => {
+  const t = setup();
+  assert.deepStrictEqual(await t.run(inputOf({team: TEAM})), refused('input'));
+  assert.strictEqual(t.s.calls.length, 0);
+  assert.strictEqual(t.st.locks, 0);
+});
+
+both('the setting\'s team not returned, the lookup failing, or no setting is teamUnread: no part call, no store, no save', async (setup) => {
+  for (const [name, o] of [
+    ['an error', {linear: {team: () => ({isError: true, content: [{type: 'text', text: 'Linear says no'}]})}}],
+    ['another key', {linear: {team: () => A.getTeamAnswer({key: 'OPS'})}}],
+    ['not reached', {linear: {team: () => new Error('transport')}}],
+    ['no setting', {settings: {}}]
+  ]) {
+    const t = setup(o);
+    assert.deepStrictEqual(await t.run(), {written: false, why: 'teamUnread', detail: DETAIL.teamUnread}, name);
+    assert.ok(t.s.calls.every((c) => c.remote === 'linear' && c.tool === 'get_team'), name);
+    assert.strictEqual(t.st.locks, 0, name);
+  }
+});
+
+both('a lookup slow enough to pass notAfter makes the write late: the save is never sent', async (setup) => {
+  let now = NOW;
+  const t = setup({clock: () => now, linear: {team: () => { now = NOW + 31000; return A.getTeamAnswer(); }}});
+  assert.deepStrictEqual(await t.run(), refused('late'));
+  assert.strictEqual(t.saves().length, 0);
+  assert.strictEqual(t.st.intents.size, 0);
+});
+
 both('the intent is opened before the save, with its kind and team only', async (setup) => {
   let seen;
   const t = setup({linear: {save: () => { seen = [...t.st.intents.values()]; return A.saveIssueAnswer({uuid: MADE, id: 'ENG-7', url: URL_FULL}); }}});
@@ -107,17 +150,17 @@ both('input outside what the tool uses is refused as input, with no call', async
   }
 });
 
-both('with no composer pinned, every create is refused as input, with no call', async (setup) => {
+both('with no composer pinned, every create is refused as input, with no call but the team\'s lookup', async (setup) => {
   const t = setup({composer: null});
   assert.deepStrictEqual(await t.run(), refused('input'));
-  assert.strictEqual(t.s.calls.length, 0);
+  assert.ok(t.s.calls.every((c) => c.remote === 'linear' && c.tool === 'get_team')); // only the team's lookup
 });
 
-both('a slot the last hop refuses is input: no Linear call, no store', async (setup) => {
+both('a slot the last hop refuses is input: no Linear call but the team\'s lookup, no store', async (setup) => {
   const t = setup();
   const r = await t.run(inputOf({entry: entryOf({culprit: `see https://${ORG}.sentry.io/issues/APP-2`})}));
   assert.deepStrictEqual(r, refused('input'));
-  assert.strictEqual(t.linearCalls().length, 0);
+  assert.deepStrictEqual(t.linearCalls().map((c) => c.tool), ['get_team']);
   assert.strictEqual(t.st.locks, 0);
 });
 
@@ -299,12 +342,12 @@ both('Linear\'s team id in another letter case is the same team: answered and re
   assert.strictEqual(t.st.made.get(KEY).teamId, TEAM);
 });
 
-both('every team id the answer gives is lower-case: Linear\'s, in the team or another, and the caller\'s', async (setup) => {
+both('every team id the answer gives is lower-case: Linear\'s, in the team or another, and get_team\'s', async (setup) => {
   const OTHER_UP = A.uuidOf(98).toUpperCase();
-  for (const [caller, linear, want] of [[TEAM, TEAM.toUpperCase(), TEAM], [TEAM.toUpperCase(), TEAM, TEAM], [TEAM, OTHER_UP, OTHER_UP.toLowerCase()]]) {
-    const t = setup({linear: {save: () => A.saveIssueAnswer({uuid: MADE, id: 'ENG-7', teamId: linear, url: URL_FULL})}});
-    const out = await t.run(inputOf({team: caller}));
-    assert.strictEqual(out.teamId, want, `${caller} / ${linear}: ${JSON.stringify(out)}`);
+  for (const [looked, linear, want] of [[TEAM, TEAM.toUpperCase(), TEAM], [TEAM.toUpperCase(), TEAM, TEAM], [TEAM, OTHER_UP, OTHER_UP.toLowerCase()]]) {
+    const t = setup({linear: {team: () => A.getTeamAnswer({id: looked}), save: () => A.saveIssueAnswer({uuid: MADE, id: 'ENG-7', teamId: linear, url: URL_FULL})}});
+    const out = await t.run();
+    assert.strictEqual(out.teamId, want, `${looked} / ${linear}: ${JSON.stringify(out)}`);
   }
 });
 
