@@ -1,0 +1,40 @@
+'use strict';
+// lib/slots.js: the slots the last hop checks, and the composed text it checks.
+const test = require('node:test');
+const assert = require('node:assert');
+const {slotsOf, composedOf} = require('../lib/slots');
+
+// the v1 entry (keyed on the short id; no GitHub, no code location or suspect commit)
+const entry = (over = {}) => ({
+  shortId: 'APP-1F', title: 'T', culprit: 'C', level: 'error', count: 3, users: 1,
+  firstSeen: '2026-12-01T00:00:00Z', lastSeen: '2026-12-02T00:00:00Z', link: 'https://acme-example.sentry.io/issues/APP-1F',
+  frames: [{file: 'f1', function: 'g1', line: 3}, {file: 'f2', function: null, line: null}],
+  owner: {assignedTo: 'A2'},
+  linear: {match: {id: 'ABC-1', title: 'LT', state: 'LS', open: true, linkedBySentry: false}, possibleMatch: null},
+  ...over
+});
+
+test('the slots are the entry\'s free-text fields, in a fixed order, Linear\'s left out', () => {
+  assert.deepStrictEqual(slotsOf(entry()), ['T', 'C', 'f1', 'g1', 'f2', 'A2']);
+});
+
+test('a field the entry leaves null is no slot', () => {
+  assert.deepStrictEqual(slotsOf(entry({title: null, culprit: null, frames: [], owner: {assignedTo: null}})), []);
+  assert.deepStrictEqual(slotsOf(entry({frames: [{file: 'f1', function: null, line: null}]})), ['T', 'C', 'f1', 'A2']);
+});
+
+test('the composed text: an issue\'s title then its description line by line; a comment\'s body line by line', () => {
+  assert.deepStrictEqual(composedOf({kind: 'issue', title: 'S', body: 'a\nb'}), ['S', 'a', 'b']);
+  assert.deepStrictEqual(composedOf({kind: 'comment', on: 'ABC-1', body: 'x\n\ny'}), ['x', '', 'y']);
+});
+
+test('a draft outside its shape is null', () => {
+  for (const d of [null, {kind: 'issue', title: 'S'}, {kind: 'comment'}, {kind: 'x', body: 'a'}, {kind: 'issue', title: 1, body: 'a'}]) {
+    assert.strictEqual(composedOf(d), null, JSON.stringify(d));
+  }
+});
+
+test('fields outside the v1 entry are never slots, even if present (the schema refuses them first)', () => {
+  const e = entry({codeLocation: {path: 'p'}, possibleCauses: [{file: 'c1'}], owner: {suspectCommit: {author: 'A1'}, assignedTo: 'A2'}});
+  assert.deepStrictEqual(slotsOf(e), ['T', 'C', 'f1', 'g1', 'f2', 'A2']);
+});
