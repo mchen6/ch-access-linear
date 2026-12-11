@@ -166,6 +166,21 @@ both('a made-record or an open intent for the key is dup, before any count', asy
   }
 });
 
+both('a made create counts as dup for 48 h; past that, Linear\'s search alone decides', async (setup) => {
+  const H = 3600 * 1000;
+  for (const [age, search, out] of [
+    [48 * H, undefined, 'dup'],
+    [48 * H + 1, undefined, 'written'], // the search finds no holder: the create is made
+    [48 * H + 1, () => A.listIssuesAnswer([holder()]), 'dup'] // the search finds the issue made: dup, as for any holder
+  ]) {
+    const t = setup({linear: search ? {search} : {}});
+    t.st.made.set(KEY, {key: KEY, kind: 'create', linearId: A.uuidOf(2), teamId: TEAM, identifier: 'ENG-2', url: null, at: NOW - age});
+    const got = await t.run();
+    if (out === 'written') assert.strictEqual(got.written, true, JSON.stringify(got));
+    else assert.deepStrictEqual(got, refused(out));
+  }
+});
+
 both('a made create is dup unless the search sees that very issue closed and seen again; a made comment is not dup', async (setup) => {
   const made = (kind, uuid) => (st) => st.made.set(KEY, {key: KEY, kind, linearId: uuid, teamId: TEAM, identifier: 'ENG-1', url: null, at: NOW - 30 * 3600 * 1000});
   const again = (uuid) => () => A.listIssuesAnswer([holder({uuid, statusType: 'completed', completedAt: '2026-12-09T00:00:00.000Z'})]);

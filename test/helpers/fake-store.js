@@ -30,20 +30,20 @@ function makeFakeStore({clock, fail = {}, ageMs = null} = {}) {
   // as lib/store.js: an open intent older than 48 h is seen by no read
   const live = () => [...intents.values()].filter((i) => clock() - i.startedAt <= 48 * 60 * 60 * 1000);
   // as lib/store.js: a made-record older than 48 h is seen by no read
-  const recent = () => [...made.values()].filter((m) => clock() - m.at <= 48 * 60 * 60 * 1000);
+  const recent = () => { const now = clock(); return [...made.values()].filter((m) => now - m.at <= 48 * 60 * 60 * 1000); };
+  // as lib/store.js: a key's latest record is the one with the latest time (the later one made, on a tie)
+  const latest = (rs) => { let m; for (const r of rs) if (m === undefined || r.at >= m.at) m = r; return m; };
   const log = [];
   let locks = 0;
   const tx = {
     made: (key) => {
       log.push('made');
-      let m;
-      for (const r of recent()) if (r.key === key) m = r;
+      const m = latest(recent().filter((r) => r.key === key));
       return m == null ? null : {kind: m.kind, linearId: m.linearId, teamId: m.teamId, identifier: m.identifier, url: m.url, at: m.at};
     },
     madeCreate: (key) => {
       log.push('madeCreate');
-      let m;
-      for (const r of recent()) if (r.key === key && r.kind === 'create') m = r;
+      const m = latest(recent().filter((r) => r.key === key && r.kind === 'create'));
       return m == null ? null : {kind: m.kind, linearId: m.linearId, teamId: m.teamId, identifier: m.identifier, url: m.url, at: m.at};
     },
     openIntent: (key) => {
