@@ -4,13 +4,14 @@ const test = require('node:test');
 const assert = require('node:assert');
 const {slotsOf, composedOf} = require('../lib/slots');
 
-// the v1 entry (keyed on the short id; no GitHub, no code location or suspect commit)
+// an entry (keyed on the short id), its GitHub part off unless a row gives one
 const entry = (over = {}) => ({
   shortId: 'APP-1F', title: 'T', culprit: 'C', level: 'error', count: 3, users: 1,
   firstSeen: '2026-12-01T00:00:00Z', lastSeen: '2026-12-02T00:00:00Z', link: 'https://acme-example.sentry.io/issues/APP-1F',
   frames: [{file: 'f1', function: 'g1', line: 3}, {file: 'f2', function: null, line: null}],
   owner: {assignedTo: 'A2'},
   linear: {match: {id: 'ABC-1', title: 'LT', state: 'LS', open: true, linkedBySentry: false}, possibleMatch: null},
+  github: {state: 'off'},
   ...over
 });
 
@@ -34,7 +35,15 @@ test('a draft outside its shape is null', () => {
   }
 });
 
-test('fields outside the v1 entry are never slots, even if present (the schema refuses them first)', () => {
+test('fields outside the entry\'s schema are never slots, even if present (the schema refuses them first)', () => {
   const e = entry({codeLocation: {path: 'p'}, possibleCauses: [{file: 'c1'}], owner: {suspectCommit: {author: 'A1'}, assignedTo: 'A2'}});
   assert.deepStrictEqual(slotsOf(e), ['T', 'C', 'f1', 'g1', 'f2', 'A2']);
+});
+
+test('no GitHub value is a slot of its own: a commit\'s file is a frame\'s; the repository, sha, date and login are ids the schema checks', () => {
+  const repo = 'acme-example/_private';
+  const commit = {file: 'f1', sha: 'b'.repeat(40), date: '2026-11-30T00:00:00.000Z', by: 'dependabot[bot]', named: true};
+  const slots = slotsOf(entry({github: {state: 'ok', repo, source: 'setting', givenNotUsed: false, files: [commit]}}));
+  assert.deepStrictEqual(slots, ['T', 'C', 'f1', 'g1', 'f2', 'A2'], 'the same slots as with GitHub off');
+  for (const v of [repo, commit.sha, commit.sha.slice(0, 7), commit.date, commit.by]) assert.ok(!slots.includes(v), v);
 });

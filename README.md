@@ -50,6 +50,9 @@ machine that created the issue in the issue's first 23 hours, and, from each mac
 24 hours. For its first 24 hours of keeping records on a machine, such as a fresh CI runner, it drafts comments instead
 of adding them; new issues are still created.
 
+Here a machine is one ch-access-linear data folder, where these records are kept: two countinghouse homes on one
+computer each have their own and count apart.
+
 The records it keeps on this machine, of writes under way and writes made, are in the module's data folder. No read
 uses a record older than 48 hours, and the next write removes it.
 
