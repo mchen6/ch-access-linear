@@ -29,6 +29,10 @@
   },
   "countinghouse": {
     "role": "part",
+    "calls": [
+      "ch-step-log-clean/cleanService.clean",
+      "ch-step-redact/redactService.redact"
+    ],
     "settings": {
       "linearTeam": {
         "type": "string",
