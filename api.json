@@ -86,7 +86,7 @@
           },
           {
             "name": "createIssue",
-            "description": "Creates one Linear issue in the team for one Sentry issue, in the step's own words, or says why not. It checks the text first, searches Linear for an issue that already links to it, and creates at most 20 issues a team for each Sentry organization in any 24 hours.",
+            "description": "Creates one Linear issue in the team for one Sentry issue, in the step's own words, or says why not. It checks the text first, searches Linear for an issue that already links to it, and creates at most 20 issues a team for each Sentry organization, and at most 60 a team from each machine, in any 24 hours.",
             "input": {
               "schema": "/linearService/createIssue/input"
             },
@@ -99,7 +99,7 @@
           },
           {
             "name": "addComment",
-            "description": "Adds one comment to the open Linear issue that links to a Sentry issue, or says why not. It finds that issue itself, and adds at most one comment an issue in any 23 hours, none from the machine that created the issue in its first 23 hours, and, from each machine, 50 a team in any 24 hours.",
+            "description": "Adds one comment to the open Linear issue that links to a Sentry issue, or says why not. It finds that issue itself, and adds at most one comment an issue in any 23 hours, none from the machine that created the issue in the issue's first 23 hours, and, from each machine, 50 a team in any 24 hours.",
             "input": {
               "schema": "/linearService/addComment/input"
             },

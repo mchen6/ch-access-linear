@@ -508,7 +508,7 @@ test('a team id is one team in any letter case: recorded lower-case, and counted
 });
 
 // the creates cap is per Sentry organization: a key's organization is the part before its "/"
-test('creates counts only the given organization\'s creates, made and under way; an organization that is not a slug is StoreError', async () => {
+test('creates counts only the given organization\'s creates, made and under way, and teamCreates every organization\'s; an organization that is not a slug is StoreError', async () => {
   const c = clockAt();
   const st = await storeWith(tmpDir(), c, [
     [K1, {kind: 'create', team: TEAM, issueId: null}, madeOf('00000000-0000-4000-8000-0000000000d1')],
@@ -522,6 +522,9 @@ test('creates counts only the given organization\'s creates, made and under way;
     assert.deepStrictEqual(tx.creates(TEAM, 0, 'other-example'), {uuids: ['00000000-0000-4000-8000-0000000000d5'], openIntents: 1});
     assert.deepStrictEqual(tx.creates(TEAM, 0, 'acme-example-two'), {uuids: ['00000000-0000-4000-8000-0000000000d6'], openIntents: 0});
     assert.deepStrictEqual(tx.creates(TEAM, 0, 'acme'), {uuids: [], openIntents: 0});
+    // and every organization's together, for the machine's ceiling in the team
+    assert.deepStrictEqual(tx.teamCreates(TEAM, 0), {uuids: ['00000000-0000-4000-8000-0000000000d1', '00000000-0000-4000-8000-0000000000d5', '00000000-0000-4000-8000-0000000000d6'], openIntents: 2});
+    assert.deepStrictEqual(tx.teamCreates(OTHER, 0), {uuids: [], openIntents: 0});
     for (const org of [undefined, '', 'acme example', 'acme-example/', 'Acme-Example', 7]) {
       assert.throws(() => tx.creates(TEAM, 0, org), S.StoreError, String(org));
     }

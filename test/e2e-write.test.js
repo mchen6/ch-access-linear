@@ -359,6 +359,9 @@ test('the write tools in a real runtime', {timeout: 240000}, async (t) => {
     await row('the read-back has a next page past the bound', 'cap.tooMany', {shortId: 'APP-M1', calls: ['get_team', 'list_issues', 'list_issues', 'list_issues', 'list_issues', 'list_issues'], route: {readBack: () => A.listIssuesAnswer([], {cursor: 'c1'})}});
     await row('20 creates in the window', 'cap.creates', {shortId: 'APP-C1', calls: ['get_team', 'list_issues', 'list_issues'], route: {readBack: () => A.listIssuesAnswer(Array.from({length: 20}, (_, i) =>
       A.listItem({uuid: A.uuidOf(100 + i), id: `ENG-${100 + i}`, createdAt: iso(now - HOUR), description: `Sentry issue: ${linkOf(`APP-X${i}`)}`})))}});
+    // this machine's records: 3 creates in the team for each of 20 other organizations, an hour ago
+    await row('60 creates in the team from this machine, every organization together', 'cap.teamCreates', {shortId: 'APP-C2', calls: ['get_team', 'list_issues', 'list_issues'],
+      store: {...old(), made: Array.from({length: 60}, (_, i) => ({key: `org-${i % 20}/APP-${i}`, kind: 'create', linearId: A.uuidOf(300 + i), teamId: TEAM.toLowerCase(), identifier: null, url: null, at: now - HOUR}))}});
     {
       // the cutoff passes while the search is answered: after the last hop, before the lock
       const notAfter = Date.now() + 15000;

@@ -293,6 +293,41 @@ both('the cap counts this Sentry organization\'s creates only, not another organ
   assert.strictEqual(t.saves().length, 0);
 });
 
+// Every Sentry organization together, this machine makes at most 60 new issues a team in any 24 hours: a run that
+// names organizations of its own can't lift the limit by naming more of them
+both('this machine\'s creates in the team, every organization together, are capped at 60: cap teamCreates, checked after this organization\'s 20', async (setup) => {
+  const fill = (st, made, open = 0) => {
+    for (let i = 0; i < made; i++) otherMade(st, `org-${i % 20}`, i);
+    for (let i = 0; i < open; i++) openCreate(st, `org-${i % 20}`, 100 + i);
+  };
+  // 20 organizations, 3 creates each: 60
+  let t = setup();
+  fill(t.st, 60);
+  assert.deepStrictEqual(await t.run(), capped('teamCreates'));
+  assert.strictEqual(t.saves().length, 0);
+  assert.strictEqual(t.st.intents.size, 0);
+  // 58 made and one under way: 59, so this one is written
+  t = setup();
+  fill(t.st, 58, 1);
+  let out = await t.run();
+  assert.strictEqual(out.written, true, JSON.stringify(out));
+  // 58 made and two under way: 60
+  t = setup();
+  fill(t.st, 58, 2);
+  assert.deepStrictEqual(await t.run(), capped('teamCreates'));
+  // this organization's 20 among the 60: its own limit is answered first
+  t = setup();
+  for (let i = 0; i < 20; i++) madeCreate(t.st, i);
+  fill(t.st, 40);
+  assert.deepStrictEqual(await t.run(), capped('creates'));
+  // one Linear issue recorded under two keys counts once
+  t = setup();
+  fill(t.st, 59);
+  t.st.made.set('org-0/APP-999', {key: 'org-0/APP-999', kind: 'create', linearId: A.uuidOf(200), teamId: TEAM, identifier: null, url: null, at: NOW - 1000});
+  out = await t.run();
+  assert.strictEqual(out.written, true, JSON.stringify(out));
+});
+
 // the organization a run names is the one its creates are counted for: the store takes every organization the run
 // may name, and only those
 both('the store counts creates for exactly the organizations a run may name', async (setup) => {

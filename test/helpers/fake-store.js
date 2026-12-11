@@ -66,6 +66,13 @@ function makeFakeStore({clock, fail = {}, ageMs = null} = {}) {
       const open = live().filter((i) => i.kind === 'create' && ours(i) && lower(i.team) === lower(teamId)).length;
       return {uuids, openIntents: open};
     },
+    // as lib/store.js: every organization's creates in the team
+    teamCreates: (teamId, sinceMs) => {
+      log.push('teamCreates');
+      const uuids = recent().filter((m) => m.kind === 'create' && m.at >= sinceMs && (m.teamId === null || lower(m.teamId) === lower(teamId)))
+        .sort((a, b) => a.at - b.at).map((m) => m.linearId);
+      return {uuids, openIntents: live().filter((i) => i.kind === 'create' && lower(i.team) === lower(teamId)).length};
+    },
     comments: (teamId, sinceMs) => {
       log.push('comments');
       return recent().filter((m) => m.kind === 'comment' && m.at >= sinceMs && (m.teamId === null || lower(m.teamId) === lower(teamId))).length
