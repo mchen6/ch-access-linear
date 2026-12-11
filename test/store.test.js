@@ -211,6 +211,21 @@ test('close refuses a made comment whose linearId is not its intent\'s issue; th
   assert.strictEqual(await st.withLock((tx) => tx.lastComment(ISSUE)), T0 + 1000);
 });
 
+// an issue's id is one issue in any letter case, as the create's and the comment's checks compare it
+test('lastComment finds a made comment and an open comment intent recorded in another letter case', async () => {
+  const up = (s) => s.toUpperCase();
+  const st = await storeWith(tmpDir(), clockAt(), [
+    [K2, {kind: 'comment', team: TEAM, issueId: up(ISSUE)}, madeOf(up(ISSUE))],
+    [K3, {kind: 'comment', team: TEAM, issueId: up(ISSUE2)}]
+  ]);
+  await st.withLock((tx) => {
+    assert.strictEqual(tx.lastComment(ISSUE), T0 + 1000);
+    assert.strictEqual(tx.lastComment(ISSUE2), T0 + 1000, 'an open intent counts at its start');
+  });
+  const low = await storeWith(tmpDir(), clockAt(), [[K2, {kind: 'comment', team: TEAM, issueId: ISSUE}, madeOf(ISSUE)]]);
+  assert.strictEqual(await low.withLock((tx) => tx.lastComment(up(ISSUE))), T0 + 1000);
+});
+
 test('close keeps the identifier only in its shape, and the url only cut, with its identifier equal; else null', async () => {
   const dir = tmpDir();
   const c = clockAt();
