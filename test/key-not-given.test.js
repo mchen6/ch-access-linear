@@ -35,9 +35,11 @@ const TEAM_ID = 'a1b2c3d4-0000-4000-8000-0123456789ab';
 const ORIGIN = 'https://linear-key-probe.invalid';
 const hash = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
-// Linear's server, as far as get_team: stateless, one transport per request; every request's headers kept.
+// Linear's server, as far as get_team: stateless, one transport per request; every request's headers kept, and the
+// name of every tool called.
 function standIn() {
   const headers = [];
+  const tools = [];
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (d) => { body += d; });
@@ -48,14 +50,14 @@ function standIn() {
       const mcp = new Server({name: 'linear-stand-in', version: '0'}, {capabilities: {tools: {}}});
       mcp.setRequestHandler(ListToolsRequestSchema, async () => ({tools: ['get_team', 'list_issues', 'get_issue', 'list_comments', 'save_issue', 'save_comment']
         .map((name) => ({name, inputSchema: {type: 'object'}}))}));
-      mcp.setRequestHandler(CallToolRequestSchema, async () => ({content: [{type: 'text', text: JSON.stringify({id: TEAM_ID, key: 'ENG', name: 'Engineering'})}]}));
+      mcp.setRequestHandler(CallToolRequestSchema, async (request) => (tools.push(request.params.name), {content: [{type: 'text', text: JSON.stringify({id: TEAM_ID, key: 'ENG', name: 'Engineering'})}]}));
       const transport = new StreamableHTTPServerTransport({sessionIdGenerator: undefined, enableJsonResponse: true});
       res.on('close', () => { transport.close(); mcp.close(); });
       await mcp.connect(transport);
       await transport.handleRequest(req, res, message);
     });
   });
-  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({server, headers, port: server.address().port})));
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({server, headers, tools, port: server.address().port})));
 }
 
 const PROBE = `'use strict';
@@ -114,7 +116,7 @@ function build(home, {dropCalls = false} = {}) {
   fs.writeFileSync(path.join(sc, 'schema.json'), JSON.stringify({$schema: 'https://json-schema.org/draft/2020-12/schema', $id: '#/', type: 'object',
     probeService: {probe: {input: {type: 'object', additionalProperties: false}, output: {type: 'object'}}}}));
   fs.writeFileSync(path.join(sc, 'handlers', 'probeService', 'probe.js'),
-    `'use strict';\nmodule.exports = async (input, ctx) => ({output: (await ctx.call('ch-access-linear/linearService.probe', {})).output});\n`);
+    `'use strict';\nmodule.exports = async (input, ctx) => { process.stderr.write('probe scenario ran\\n'); return {output: (await ctx.call('ch-access-linear/linearService.probe', {})).output}; };\n`);
   // the parts the module calls, installed beside it, as an install of the pack has them
   const steps = ['ch-step-log-clean', 'ch-step-redact'].map((name) => {
     const dir = path.join(packs, name);
@@ -124,10 +126,12 @@ function build(home, {dropCalls = false} = {}) {
   return {packs, part, sc, steps};
 }
 
-// One run of the runtime on the packed copy (calls dropped from it when dropCalls): the probe's findings, the runtime's
-// stderr and the headers the stand-in received. until: a pattern the stderr is waited for (at most 15 s) before the run
-// stops, as a module's lines reach it after the answer.
-async function probeRun({dropCalls = false, until = null} = {}) {
+// One run of the runtime on the packed copy (calls dropped from it when dropCalls): the tools listed, the probe's
+// answer (null when no probe tool is listed), the runtime's stderr, and the headers and tool names the stand-in
+// received. until: a pattern the stderr is waited for (at most 15 s) before the run stops, as a module's lines reach it
+// after the answer. settings: where the module's settings come from, --moduleSettings (the default) or --settingsFile
+// (ch-local's settings file), and linearTeam's value there (undefined: not set).
+async function runtimeRun({dropCalls = false, until = null, settings = {from: 'moduleSettings', linearTeam: CANARY}} = {}) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ch-access-linear-key-'));
   let linear = null;
   let child = null;
@@ -136,12 +140,17 @@ async function probeRun({dropCalls = false, until = null} = {}) {
     const {packs, part, sc, steps} = build(home, {dropCalls});
     const allowance = path.join(home, 'remote-credentials.json');
     fs.writeFileSync(allowance, JSON.stringify({[ORIGIN]: ['LINEAR_TOKEN']}));
-    const settings = path.join(home, 'module-settings.json');
-    fs.writeFileSync(settings, JSON.stringify({'@countinghouse/ch-access-linear': {linearTeam: CANARY}}));
+    const values = settings.linearTeam === undefined ? {} : {linearTeam: settings.linearTeam};
+    const file = path.join(home, 'settings.json');
+    if (settings.from === 'settingsFile') {
+      fs.writeFileSync(file, JSON.stringify({version: 1, values: Object.fromEntries(Object.entries(values).map(([k, v]) => [`module.@countinghouse/ch-access-linear.${k}`, v]))}));
+    } else {
+      fs.writeFileSync(file, JSON.stringify({'@countinghouse/ch-access-linear': values}));
+    }
     child = spawn(process.execPath, [ENTRY, '--workerThread', '--moduleSandbox', 'enforce', '--store', 'local',
       '--storePath', path.join(home, 'store'), '--modulePath', path.join(home, 'modules'), '--moduleDataPath', path.join(home, 'module_data'),
       '--modulesRoot', packs, '--loadModule', sc, '--partDir', part, ...steps.flatMap((d) => ['--partDir', d]), '--requestTimeout', '30',
-      '--remoteCredentials', allowance, '--moduleSettings', settings, '--remoteOriginMap', `${ORIGIN}=http://127.0.0.1:${linear.port}`],
+      '--remoteCredentials', allowance, settings.from === 'settingsFile' ? '--settingsFile' : '--moduleSettings', file, '--remoteOriginMap', `${ORIGIN}=http://127.0.0.1:${linear.port}`],
     {env: {...process.env, LINEAR_TOKEN: TOKEN, COUNTINGHOUSE_ACCEPTANCE: '1'}, stdio: ['pipe', 'pipe', 'pipe']});
     let err = '';
     let partial = '';
@@ -177,12 +186,9 @@ async function probeRun({dropCalls = false, until = null} = {}) {
     child.stdin.write(JSON.stringify({jsonrpc: '2.0', method: 'notifications/initialized'}) + '\n');
     const tools = (await request('tools/list', {})).result.tools.map((t) => t.name);
     const name = tools.find((t) => /probe/.test(t));
-    assert.ok(name != null, `no probe tool: ${JSON.stringify(tools)} ${err.slice(-2000)}`);
-    const r = await request('tools/call', {name, arguments: {}});
-    const out = r.result != null ? r.result.structuredContent : null;
-    assert.ok(out != null && Array.isArray(out.env), `${JSON.stringify(r).slice(0, 800)} ${err.slice(-2000)}`);
+    const r = name != null ? await request('tools/call', {name, arguments: {}}) : null;
     for (const end = Date.now() + 15000; until != null && !until.test(err) && Date.now() < end;) await new Promise((resolve) => setTimeout(resolve, 50));
-    return {out, err, headers: linear.headers};
+    return {tools, r, err, headers: linear.headers, called: linear.tools};
   } finally {
     if (child != null && child.exitCode == null && child.signalCode == null) {
       const exited = new Promise((resolve) => child.once('exit', resolve));
@@ -198,8 +204,21 @@ async function probeRun({dropCalls = false, until = null} = {}) {
   }
 }
 
+// the scenario handler's mark, as the runtime writes a module's stderr: it ran
+const RAN = /^key-probe-scenario: probe scenario ran$/m;
+
+// the probe's findings, from a run whose probe answered
+async function probeRun(o) {
+  const run = await runtimeRun(o);
+  assert.ok(run.r != null, `no probe tool: ${JSON.stringify(run.tools)} ${run.err.slice(-2000)}`);
+  const out = run.r.result != null ? run.r.result.structuredContent : null;
+  assert.ok(out != null && Array.isArray(out.env), `${JSON.stringify(run.r).slice(0, 800)} ${run.err.slice(-2000)}`);
+  return {out, err: run.err, headers: run.headers};
+}
+
 test('the module\'s code in its worker is not given the key; the runtime sends it to Linear', {timeout: 120000}, async () => {
-  const {out, err, headers} = await probeRun();
+  const {out, err, headers} = await probeRun({until: RAN});
+  assert.match(err, RAN, 'the scenario handler\'s mark is seen when it runs');
   assert.match(err, /module sandbox: mode enforce/);
   // the runtime had the key and sent it to Linear's origin, for the probe's call
   assert.strictEqual(out.called, true, 'get_team answered');
@@ -221,6 +240,41 @@ test('without its declared calls the module\'s part call is refused CTX_CALL_UNB
   const {out, err} = await probeRun({dropCalls: true, until: LINE});
   assert.strictEqual(out.part, 'refused CTX_CALL_UNBOUND');
   assert.match(err, LINE);
+});
+
+// linearTeam is required: until it is set, no Linear tool is called. In ch-local's settings file (--settingsFile) the
+// module loads and a call is answered SETTING_REQUIRED before any handler runs; under --moduleSettings its load is
+// refused, so nothing at all reaches Linear
+// (testing/stand-in.js runs a handler with linearTeam unset; the runtime answers SETTING_REQUIRED first. The handlers'
+// own checks stay, for a value set but wrong.)
+test('linearTeam unset in the settings file: a call is answered SETTING_REQUIRED, and no Linear tool is called', {timeout: 120000}, async () => {
+  // (waits the full bound for the scenario handler's mark, which must never come)
+  const {r, err, called} = await runtimeRun({settings: {from: 'settingsFile'}, until: RAN});
+  assert.ok(r != null, `the probe is listed: ${err.slice(-2000)}`);
+  assert.strictEqual(r.result.isError, true, JSON.stringify(r).slice(0, 800));
+  assert.strictEqual(r.result._meta['countinghouse/code'], 'SETTING_REQUIRED', JSON.stringify(r).slice(0, 800));
+  // (the module loaded and its remote may have been reached to list its tools; no tool was called)
+  assert.deepStrictEqual(called, []);
+  // (no handler ran: the scenario's never wrote its mark)
+  assert.doesNotMatch(err, RAN);
+});
+
+// the settings file's form for a value: set there, it reaches the module, so the unset row above can't pass on a key
+// the runtime doesn't read
+test('linearTeam set in the settings file: the probe runs and its settings hold the value', {timeout: 120000}, async () => {
+  const {out} = await probeRun({settings: {from: 'settingsFile', linearTeam: CANARY}});
+  assert.ok(out.settings.includes(hash(CANARY)), 'the value reached the module');
+});
+
+test('linearTeam unset in --moduleSettings: the module\'s load is refused SETTING_REQUIRED, and nothing reaches Linear', {timeout: 120000}, async () => {
+  const LINE = /^Module load failed: @countinghouse\/ch-access-linear: .*required setting linearTeam unset/;
+  const {tools, err, headers} = await runtimeRun({settings: {from: 'moduleSettings'}, until: /required setting linearTeam unset/});
+  // (the runtime's log line for a refused load, LOAD_MODULE_FAIL's, naming the setting)
+  const logged = err.split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((m) => m != null && typeof m.e === 'string' && LINE.test(m.e));
+  assert.strictEqual(logged.length, 1, err.slice(-2000));
+  // (so the scenario that calls it isn't listed either, and not one request reached Linear's origin)
+  assert.ok(!tools.some((name) => /probe/.test(name)), JSON.stringify(tools));
+  assert.strictEqual(headers.length, 0);
 });
 
 test('the packed copy names an .invalid origin for Linear, so no run of this test can reach Linear', {timeout: 60000}, () => {
