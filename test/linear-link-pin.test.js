@@ -1,0 +1,14 @@
+'use strict';
+// lib/linear-link.js is written here and copied byte for byte into the scenario (ch-pack-sentry-to-linear lib/).
+// Neither repository's CI sees the other's, so each pins the same sha256: a change moves both, in paired commits.
+const test = require('node:test');
+const assert = require('node:assert');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const path = require('node:path');
+
+test('lib/linear-link.js is the scenario\'s copy, by its pinned sha256', () => {
+  const want = fs.readFileSync(path.join(__dirname, 'linear-link.sha256'), 'utf8').trim();
+  const have = crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname, '..', 'lib', 'linear-link.js'))).digest('hex');
+  assert.strictEqual(have, want);
+});
