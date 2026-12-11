@@ -25,7 +25,7 @@ const entryOf = (over = {}) => ({
   shortId: SHORT, title: 'TypeError: boom in retry', culprit: 'lib/retry.js in retry', level: 'error', count: 3, users: 1,
   firstSeen: '2026-12-09T10:00:00Z', lastSeen: '2026-12-10T11:00:00Z', link: LINK,
   frames: [{file: 'lib/retry.js', function: 'retry', line: 12}], owner: {assignedTo: null},
-  linear: {match: null, possibleMatch: null}, ...over
+  linear: {match: null, possibleMatch: null}, github: {state: 'off'}, ...over
 });
 const inputOf = (over = {}) => ({org: ORG, entry: entryOf(), window: {from: '2026-12-03T12:00:00Z', to: '2026-12-10T12:00:00Z'}, notAfter: NOW + 30000, ...over});
 // the composer stands in for issue-report's draftOf: fixed words, the title slot and this issue's link once

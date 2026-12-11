@@ -166,6 +166,251 @@
             "possibleMatch"
           ],
           "additionalProperties": false
+        },
+        "github": {
+          "description": "What the scenario read on GitHub about the likely commits behind the issue: off (no GitHub token this run), noRepo (no repository for the Sentry project: why unset, or unreadable when the githubRepos setting couldn't be read), noFiles (the stack trace gives no file to check), unread (not every one of the first 3 files in the stack trace shown could be looked up on GitHub), noHistory (none of the first 3 frame files changed in the repository in the year before firstSeen), or ok (the newest commit before firstSeen of each of those files that has one). A file is one of the entry's first 3 distinct frame files, in frame order, each once, and a date is in the year up to firstSeen: those checks are the reader's. A login (by) only when the repository came from the setting.",
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "const": "off"
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "const": "noRepo"
+                },
+                "why": {
+                  "type": "string",
+                  "enum": [
+                    "unset",
+                    "unreadable"
+                  ]
+                }
+              },
+              "required": [
+                "state",
+                "why"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "const": "noFiles"
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "unread",
+                    "noHistory"
+                  ]
+                },
+                "repo": {
+                  "$ref": "#/$defs/githubRepo"
+                },
+                "source": {
+                  "type": "string",
+                  "const": "setting"
+                },
+                "givenNotUsed": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "state",
+                "repo",
+                "source",
+                "givenNotUsed"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "unread",
+                    "noHistory"
+                  ]
+                },
+                "repo": {
+                  "$ref": "#/$defs/githubRepo"
+                },
+                "source": {
+                  "type": "string",
+                  "const": "given"
+                },
+                "givenNotUsed": {
+                  "type": "boolean",
+                  "const": false
+                }
+              },
+              "required": [
+                "state",
+                "repo",
+                "source",
+                "givenNotUsed"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "const": "ok"
+                },
+                "repo": {
+                  "$ref": "#/$defs/githubRepo"
+                },
+                "source": {
+                  "type": "string",
+                  "const": "setting"
+                },
+                "givenNotUsed": {
+                  "type": "boolean"
+                },
+                "files": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                      },
+                      "sha": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{40}$"
+                      },
+                      "date": {
+                        "$ref": "#/$defs/time"
+                      },
+                      "by": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 44,
+                        "pattern": "^(?:(?=.{1,39}$)[A-Za-z0-9][A-Za-z0-9-]*(?:_[A-Za-z0-9]{3,8})?|(?=.{1,44}$)[A-Za-z0-9][A-Za-z0-9-]*(?:_[A-Za-z0-9]{3,8})?\\[bot\\])$"
+                      },
+                      "named": {
+                        "type": "boolean",
+                        "description": "Whether the commit's line names the file: true when the cleaning left the path exactly as the frame gives it (only its scheme taken off), false when it changed it (as '__init__.py'), and the line says \"a file in the stack trace shown\"."
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "sha",
+                      "date",
+                      "by",
+                      "named"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "state",
+                "repo",
+                "source",
+                "givenNotUsed",
+                "files"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "const": "ok"
+                },
+                "repo": {
+                  "$ref": "#/$defs/githubRepo"
+                },
+                "source": {
+                  "type": "string",
+                  "const": "given"
+                },
+                "givenNotUsed": {
+                  "type": "boolean",
+                  "const": false
+                },
+                "files": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "file": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 512
+                      },
+                      "sha": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{40}$"
+                      },
+                      "date": {
+                        "$ref": "#/$defs/time"
+                      },
+                      "by": {
+                        "type": "null"
+                      },
+                      "named": {
+                        "type": "boolean",
+                        "description": "Whether the commit's line names the file: true when the cleaning left the path exactly as the frame gives it (only its scheme taken off), false when it changed it (as '__init__.py'), and the line says \"a file in the stack trace shown\"."
+                      }
+                    },
+                    "required": [
+                      "file",
+                      "sha",
+                      "date",
+                      "by",
+                      "named"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "state",
+                "repo",
+                "source",
+                "givenNotUsed",
+                "files"
+              ],
+              "additionalProperties": false
+            }
+          ]
         }
       },
       "required": [
@@ -180,7 +425,8 @@
         "link",
         "frames",
         "owner",
-        "linear"
+        "linear",
+        "github"
       ],
       "additionalProperties": false
     },
@@ -192,6 +438,11 @@
     "linearId": {
       "type": "string",
       "pattern": "^[A-Z][A-Z0-9]{0,9}-[0-9]{1,9}$"
+    },
+    "githubRepo": {
+      "type": "string",
+      "maxLength": 140,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\\.{1,2}$)[A-Za-z0-9._-]{1,100}$"
     }
   },
   "linearService": {
