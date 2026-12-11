@@ -177,8 +177,13 @@ async function ready(rt) {
     for (const settle of waiting.values()) settle(null, new Error(`the runtime exited (${code}, ${signal}): ${rt.err.slice(-2000)}`));
     waiting.clear();
   });
-  // (the runtime's last 8 KB of standard error: only its tail is ever shown)
-  child.stderr.on('data', (d) => { rt.err = (rt.err + d).slice(-8192); });
+  // (the runtime's last 8 KB of standard error: only its tail is ever shown; the sandbox's mode line is noted as it
+  // passes, since a runtime that logs more at its start can push it out of the tail)
+  child.stderr.on('data', (d) => {
+    const seen = rt.err + d;
+    if (/module sandbox: mode enforce/.test(seen)) rt.enforced = true;
+    rt.err = seen.slice(-8192);
+  });
   child.stdout.on('data', (d) => {
     const lines = (partial + d).split('\n');
     partial = lines.pop();
@@ -234,7 +239,7 @@ test('the write tools in a real runtime', {timeout: 240000}, async (t) => {
   try {
     linear = await linearStandIn();
     rt = await start(home, linear);
-    assert.match(rt.err, /module sandbox: mode enforce/);
+    assert.ok(rt.enforced === true, `the runtime did not say its sandbox's mode is enforce: ${rt.err.slice(-2000)}`);
 
     await t.test('E1: an entry off the declared shape is refused by the runtime, before the handler', async () => {
       const off = {
