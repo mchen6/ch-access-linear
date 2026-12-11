@@ -1,0 +1,6 @@
+{
+  "name": "@countinghouse/ch-calling-part",
+  "version": "0.0.0",
+  "private": true,
+  "countinghouse": {"role": "part", "calls": ["ch-fake-part/fakeService.look"]}
+}

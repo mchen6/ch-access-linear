@@ -1,0 +1,78 @@
+{
+  "device": {
+    "friendlyName": "ch-access-linear",
+    "manufacturer": "ch-packs",
+    "modelDescription": "Access module of the ch-packs family: reads Linear issues and comments the key can see, through Linear's MCP server, declared as the remote 'linear'. The runtime sends the key to Linear. In a worker, which is how ch-local always runs modules, this module's code is not given it.",
+    "serviceList": {
+      "urn:ch-packs:serviceID:linearService": {
+        "actionList": [
+          {
+            "name": "team",
+            "description": "The Linear team named by the linearTeam setting, looked up by its key: its id, or why it wasn't found.",
+            "input": {
+              "schema": "/linearService/team/input"
+            },
+            "output": {
+              "schema": "/linearService/team/output"
+            },
+            "fault": {
+              "schema": "/fault/linearService/team/fault"
+            }
+          },
+          {
+            "name": "search",
+            "description": "The Linear issues of a team that a search finds, read to the end (at most 1,000): by a Sentry issue's link, or by its short id and one word of its title.",
+            "input": {
+              "schema": "/linearService/search/input"
+            },
+            "output": {
+              "schema": "/linearService/search/output"
+            },
+            "fault": {
+              "schema": "/fault/linearService/search/fault"
+            }
+          },
+          {
+            "name": "readBack",
+            "description": "The Linear issues of a team created since a time, archived ones included, read to the end (at most 1,000).",
+            "input": {
+              "schema": "/linearService/readBack/input"
+            },
+            "output": {
+              "schema": "/linearService/readBack/output"
+            },
+            "fault": {
+              "schema": "/fault/linearService/readBack/fault"
+            }
+          },
+          {
+            "name": "getIssue",
+            "description": "One Linear issue, by its id.",
+            "input": {
+              "schema": "/linearService/getIssue/input"
+            },
+            "output": {
+              "schema": "/linearService/getIssue/output"
+            },
+            "fault": {
+              "schema": "/fault/linearService/getIssue/fault"
+            }
+          },
+          {
+            "name": "comments",
+            "description": "A Linear issue's comments, read to the end (at most 1,000).",
+            "input": {
+              "schema": "/linearService/comments/input"
+            },
+            "output": {
+              "schema": "/linearService/comments/output"
+            },
+            "fault": {
+              "schema": "/fault/linearService/comments/fault"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

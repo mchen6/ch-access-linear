@@ -1,0 +1,506 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "#/",
+  "type": "object",
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "properties": {
+        "shortId": {
+          "type": "string",
+          "pattern": "^[A-Z0-9][A-Z0-9_-]{0,49}-[0-9A-Z]{1,12}$"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 80
+        },
+        "culprit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "level": {
+          "enum": [
+            "fatal",
+            "error",
+            "warning",
+            "info",
+            "debug"
+          ]
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "users": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "firstSeen": {
+          "$ref": "#/$defs/time"
+        },
+        "lastSeen": {
+          "$ref": "#/$defs/time"
+        },
+        "link": {
+          "type": "string",
+          "pattern": "^https://[a-z0-9][a-z0-9_-]{0,49}\\.sentry\\.io/issues/[A-Z0-9][A-Z0-9_-]{0,49}-[0-9A-Z]{1,12}$"
+        },
+        "frames": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              },
+              "function": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 200
+              },
+              "line": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "file",
+              "function",
+              "line"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "owner": {
+          "type": "object",
+          "properties": {
+            "assignedTo": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 80
+            }
+          },
+          "required": [
+            "assignedTo"
+          ],
+          "additionalProperties": false
+        },
+        "linear": {
+          "type": "object",
+          "properties": {
+            "match": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "$ref": "#/$defs/linearId"
+                    },
+                    "title": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 120
+                    },
+                    "state": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 40
+                    },
+                    "open": {
+                      "type": "boolean"
+                    },
+                    "linkedBySentry": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "state",
+                    "open",
+                    "linkedBySentry"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "possibleMatch": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/linearId"
+                }
+              ]
+            }
+          },
+          "required": [
+            "match",
+            "possibleMatch"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "shortId",
+        "title",
+        "culprit",
+        "level",
+        "count",
+        "users",
+        "firstSeen",
+        "lastSeen",
+        "link",
+        "frames",
+        "owner",
+        "linear"
+      ],
+      "additionalProperties": false
+    },
+    "time": {
+      "type": "string",
+      "maxLength": 40,
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$"
+    },
+    "linearId": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9]{0,9}-[0-9]{1,9}$"
+    }
+  },
+  "linearService": {
+    "team": {
+      "input": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "team": {
+            "title": "the team's id",
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "why": {
+            "title": "why the team wasn't found",
+            "enum": [
+              "input",
+              "team",
+              "linear"
+            ]
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "search": {
+      "input": {
+        "type": "object",
+        "properties": {
+          "team": {
+            "title": "the team's id, from the team action",
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "query": {
+            "title": "a Sentry issue's link, or its short id and one word of its title",
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "team",
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "complete": {
+            "title": "whether the list was read to its end",
+            "type": "boolean"
+          },
+          "items": {
+            "title": "the items, as Linear gave them",
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "type": "object"
+            }
+          },
+          "why": {
+            "title": "why the list wasn't read to its end",
+            "enum": [
+              "input",
+              "bound",
+              "noCursor",
+              "error",
+              "answer",
+              "linear"
+            ]
+          }
+        },
+        "required": [
+          "complete"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "readBack": {
+      "input": {
+        "type": "object",
+        "properties": {
+          "team": {
+            "title": "the team's id, from the team action",
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "createdAt": {
+            "title": "the earliest creation time listed",
+            "type": "string",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{3})?Z$"
+          }
+        },
+        "required": [
+          "team",
+          "createdAt"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "complete": {
+            "title": "whether the list was read to its end",
+            "type": "boolean"
+          },
+          "items": {
+            "title": "the items, as Linear gave them",
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "type": "object"
+            }
+          },
+          "why": {
+            "title": "why the list wasn't read to its end",
+            "enum": [
+              "input",
+              "bound",
+              "noCursor",
+              "error",
+              "answer",
+              "linear"
+            ]
+          }
+        },
+        "required": [
+          "complete"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "getIssue": {
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "title": "the issue's id",
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "issue": {
+            "title": "the issue, as Linear gave it",
+            "type": "object"
+          },
+          "why": {
+            "title": "why the issue wasn't read",
+            "enum": [
+              "input",
+              "answer",
+              "linear"
+            ]
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "comments": {
+      "input": {
+        "type": "object",
+        "properties": {
+          "issueId": {
+            "title": "the issue's id",
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        },
+        "required": [
+          "issueId"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "complete": {
+            "title": "whether the list was read to its end",
+            "type": "boolean"
+          },
+          "items": {
+            "title": "the items, as Linear gave them",
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "type": "object"
+            }
+          },
+          "why": {
+            "title": "why the list wasn't read to its end",
+            "enum": [
+              "input",
+              "bound",
+              "noCursor",
+              "error",
+              "answer",
+              "linear"
+            ]
+          }
+        },
+        "required": [
+          "complete"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "fault": {
+    "linearService": {
+      "team": {
+        "fault": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "title": "specific error reason",
+              "type": "string"
+            },
+            "info": {
+              "title": "detailed error info",
+              "type": "string"
+            }
+          }
+        }
+      },
+      "search": {
+        "fault": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "title": "specific error reason",
+              "type": "string"
+            },
+            "info": {
+              "title": "detailed error info",
+              "type": "string"
+            }
+          }
+        }
+      },
+      "readBack": {
+        "fault": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "title": "specific error reason",
+              "type": "string"
+            },
+            "info": {
+              "title": "detailed error info",
+              "type": "string"
+            }
+          }
+        }
+      },
+      "getIssue": {
+        "fault": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "title": "specific error reason",
+              "type": "string"
+            },
+            "info": {
+              "title": "detailed error info",
+              "type": "string"
+            }
+          }
+        }
+      },
+      "comments": {
+        "fault": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "title": "specific error reason",
+              "type": "string"
+            },
+            "info": {
+              "title": "detailed error info",
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  }
+}

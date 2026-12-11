@@ -1,0 +1,21 @@
+# Every text file is checked out with LF line ends on every OS. A Windows runner's CRLF checkout would change the bytes
+# of the files below, which are hashed at test time or are byte-for-byte copies of another repository's file.
+* text=auto eol=lf
+lib/batch.js text eol=lf
+lib/sentry-link.js text eol=lf
+lib/match.js text eol=lf
+lib/entry.schema.json text eol=lf
+lib/parts.js text eol=lf
+lib/linear-link.js text eol=lf
+lib/issue-report.js text eol=lf
+lib/plain.js text eol=lf
+lib/store-lock.js text eol=lf
+testing/stand-in.js text eol=lf
+testing/linear-answers.js text eol=lf
+test/match.sha256 text eol=lf
+test/entry-schema.sha256 text eol=lf
+test/stand-in.sha256 text eol=lf
+test/linear-answers.sha256 text eol=lf
+test/issue-report.sha256 text eol=lf
+test/store-lock.sha256 text eol=lf
+scripts/validate.js text eol=lf
