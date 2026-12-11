@@ -1,0 +1,58 @@
+{
+  "name": "@countinghouse/ch-access-linear",
+  "version": "0.0.0",
+  "private": true,
+  "description": "countinghouse access module: Linear, through Linear's remote MCP server.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mchen6/ch-access-linear.git"
+  },
+  "engines": {
+    "node": ">=22.16"
+  },
+  "files": [
+    "api.json",
+    "schema.json",
+    "handlers/",
+    "lib/",
+    "testing/"
+  ],
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "validate": "node scripts/validate.js"
+  },
+  "devDependencies": {
+    "@countinghouse/ch-step-log-clean": "0.2.5",
+    "@countinghouse/ch-step-redact": "0.2.5",
+    "countinghouse": "github:mchen6/countinghouse#2c715bd457d8531409310dc6059c520dcf8a1656"
+  },
+  "countinghouse": {
+    "role": "part",
+    "settings": {
+      "linearTeam": {
+        "type": "string",
+        "maxLength": 16,
+        "title": "Linear team key",
+        "description": "Your Linear team's key, the letters before its issue numbers (for example ENG). Pack 2 files issues and comments into this team only."
+      }
+    },
+    "remotes": [
+      {
+        "name": "linear",
+        "url": "https://mcp.linear.app/mcp",
+        "credential": {
+          "env": "LINEAR_TOKEN",
+          "header": "Authorization",
+          "scheme": "Bearer"
+        },
+        "tools": [
+          "get_team",
+          "list_issues",
+          "get_issue",
+          "list_comments"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,910 @@
+{
+ "source": "Linear's remote MCP server's tools/list, as recorded: each tool's name, whether it is read only, and its input names",
+ "tools": [
+  {
+   "name": "get_attachment",
+   "readOnly": true,
+   "input": [
+    "format",
+    "id"
+   ],
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "prepare_attachment_upload",
+   "readOnly": false,
+   "input": [
+    "contentType",
+    "filename",
+    "issue",
+    "size",
+    "subtitle",
+    "title"
+   ],
+   "required": [
+    "contentType",
+    "filename",
+    "issue",
+    "size"
+   ]
+  },
+  {
+   "name": "prepare_file_upload",
+   "readOnly": false,
+   "input": [
+    "contentType",
+    "filename",
+    "size"
+   ],
+   "required": [
+    "contentType",
+    "filename",
+    "size"
+   ]
+  },
+  {
+   "name": "create_attachment_from_upload",
+   "readOnly": false,
+   "input": [
+    "assetUrl",
+    "issue",
+    "subtitle",
+    "title"
+   ],
+   "required": [
+    "assetUrl",
+    "issue"
+   ]
+  },
+  {
+   "name": "create_attachment",
+   "readOnly": false,
+   "input": [
+    "base64Content",
+    "contentType",
+    "filename",
+    "issue",
+    "sha256",
+    "size",
+    "subtitle",
+    "title"
+   ],
+   "required": [
+    "base64Content",
+    "contentType",
+    "filename",
+    "issue",
+    "sha256"
+   ]
+  },
+  {
+   "name": "delete_attachment",
+   "readOnly": false,
+   "input": [
+    "id"
+   ],
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "list_agent_skills",
+   "readOnly": true,
+   "input": [
+    "cursor",
+    "limit",
+    "orderBy"
+   ],
+   "required": []
+  },
+  {
+   "name": "get_agent_skill",
+   "readOnly": true,
+   "input": [
+    "id"
+   ],
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "list_comments",
+   "readOnly": true,
+   "input": [
+    "cursor",
+    "documentId",
+    "initiativeId",
+    "issueId",
+    "limit",
+    "milestoneId",
+    "orderBy",
+    "projectId",
+    "statusUpdateId",
+    "statusUpdateType"
+   ],
+   "required": []
+  },
+  {
+   "name": "save_comment",
+   "readOnly": false,
+   "input": [
+    "body",
+    "documentId",
+    "id",
+    "initiativeId",
+    "issueId",
+    "milestoneId",
+    "parentId",
+    "projectId",
+    "statusUpdateId",
+    "statusUpdateType"
+   ],
+   "required": [
+    "body"
+   ]
+  },
+  {
+   "name": "delete_comment",
+   "readOnly": false,
+   "input": [
+    "id"
+   ],
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "list_cycles",
+   "readOnly": true,
+   "input": [
+    "teamId",
+    "type"
+   ],
+   "required": [
+    "teamId"
+   ]
+  },
+  {
+   "name": "list_custom_views",
+   "readOnly": true,
+   "input": [
+    "cursor",
+    "limit",
+    "orderBy",
+    "query",
+    "shared",
+    "team",
+    "type"
+   ],
+   "required": []
+  },
+  {
+   "name": "get_document",
+   "readOnly": true,
+   "input": [
+    "id"
+   ],
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "list_documents",
+   "readOnly": true,
+   "input": [
+    "createdAt",
+    "creatorId",
+    "cursor",
+    "fields",
+    "includeArchived",
+    "initiativeId",
+    "limit",
+    "orderBy",
+    "parentDocument",
+    "private",
+    "projectId",
+    "query",
+    "teamId",
+    "updatedAt"
+   ],
+   "required": []
+  },
+  {
+   "name": "save_document",
+   "readOnly": false,
+   "input": [
+    "color",
+    "content",
+    "cycle",
+    "icon",
+    "id",
+    "initiative",
+    "issue",
+    "parentDocument",
+    "patch",
+    "position",
+    "private",
+    "project",
+    "team",
+    "title"
+   ],
+   "required": []
+  },
+  {
+   "name": "extract_images",
+   "readOnly": true,
+   "input": [
+    "markdown"
+   ],
+   "required": [
+    "markdown"
+   ]
+  },
+  {
+   "name": "get_issue",
+   "readOnly": true,
+   "input": [
+    "fields",
+    "id",
+    "includeCustomerNeeds",
+    "includeRelations",
+    "includeReleases"
+   ],
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "list_issues",
+   "readOnly": true,
+   "input": [
+    "assignee",
+    "completedAt",
+    "createdAt",
+    "creator",
+    "cursor",
+    "customView",
+    "cycle",
+    "delegate",
+    "fields",
+    "includeArchived",
+    "includeSubTeams",
+    "label",
+    "limit",
+    "orderBy",
+    "parentId",
+    "priority",
+    "project",
+    "query",
+    "release",
+    "state",
+    "team",
+    "triagedAt",
+    "updatedAt"
+   ],
+   "required": []
+  },
+  {
+   "name": "save_issue",
+   "readOnly": false,
+   "input": [
+    "addLabels",
+    "addReleases",
+    "assignee",
+    "blockedBy",
+    "blocks",
+    "cycle",
+    "delegate",
+    "description",
+    "dueDate",
+    "duplicateOf",
+    "estimate",
+    "id",
+    "labels",
+    "links",
+    "milestone",
+    "parentId",
+    "patch",
+    "priority",
+    "project",
+    "relatedTo",
+    "removeBlockedBy",
+    "removeBlocks",
+    "removeLabels",
+    "removeRelatedTo",
+    "removeReleases",
+    "setReleases",
+    "slaBreachesAt",
+    "slaType",
+    "state",
+    "team",
+    "template",
+    "title"
+   ],
+   "required": []
+  },
+  {
+   "name": "list_issue_statuses",
+   "readOnly": true,
+   "input": [
+    "team"
+   ],
+   "required": [
+    "team"
+   ]
+  },
+  {
+   "name": "get_issue_status",
+   "readOnly": true,
+   "input": [
+    "id",
+    "name",
+    "team"
+   ],
+   "required": [
+    "id",
+    "name",
+    "team"
+   ]
+  },
+  {
+   "name": "list_issue_labels",
+   "readOnly": true,
+   "input": [
+    "cursor",
+    "includeArchived",
+    "includeGroups",
+    "limit",
+    "name",
+    "orderBy",
+    "team"
+   ],
+   "required": []
+  },
+  {
+   "name": "save_issue_label",
+   "readOnly": false,
+   "input": [
+    "color",
+    "description",
+    "groupType",
+    "id",
+    "isGroup",
+    "name",
+    "parent",
+    "teamId"
+   ],
+   "required": []
+  },
+  {
+   "name": "create_issue_label",
+   "readOnly": false,
+   "input": [
+    "color",
+    "description",
+    "isGroup",
+    "name",
+    "parent",
+    "teamId"
+   ],
+   "required": [
+    "name"
+   ]
+  },
+  {
+   "name": "retire_issue_label",
+   "readOnly": false,
+   "input": [
+    "id"
+   ],
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "restore_issue_label",
+   "readOnly": false,
+   "input": [
+    "id"
+   ],
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "list_projects",
+   "readOnly": true,
+   "input": [
+    "createdAt",
+    "cursor",
+    "customView",
+    "fields",
+    "includeArchived",
+    "includeMembers",
+    "includeMilestones",
+    "includeSubTeams",
+    "initiative",
+    "label",
+    "limit",
+    "member",
+    "orderBy",
+    "query",
+    "state",
+    "team",
+    "updatedAt"
+   ],
+   "required": []
+  },
+  {
+   "name": "get_project",
+   "readOnly": true,
+   "input": [
+    "customerNeedsCursor",
+    "customerNeedsLimit",
+    "includeCustomerNeeds",
+    "includeMembers",
+    "includeMilestones",
+    "includeResources",
+    "query"
+   ],
+   "required": [
+    "query"
+   ]
+  },
+  {
+   "name": "save_project",
+   "readOnly": false,
+   "input": [
+    "addInitiatives",
+    "addTeams",
+    "color",
+    "description",
+    "icon",
+    "id",
+    "labels",
+    "lead",
+    "leadTeam",
+    "links",
+    "name",
+    "patch",
+    "priority",
+    "removeInitiatives",
+    "removeTeams",
+    "setInitiatives",
+    "setTeams",
+    "startDate",
+    "startDateResolution",
+    "state",
+    "summary",
+    "targetDate",
+    "targetDateResolution",
+    "template"
+   ],
+   "required": []
+  },
+  {
+   "name": "list_project_labels",
+   "readOnly": true,
+   "input": [
+    "cursor",
+    "includeArchived",
+    "includeGroups",
+    "limit",
+    "name",
+    "orderBy",
+    "team"
+   ],
+   "required": []
+  },
+  {
+   "name": "retire_project_label",
+   "readOnly": false,
+   "input": [
+    "id"
+   ],
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "restore_project_label",
+   "readOnly": false,
+   "input": [
+    "id"
+   ],
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "save_project_label",
+   "readOnly": false,
+   "input": [
+    "color",
+    "description",
+    "groupType",
+    "id",
+    "isGroup",
+    "name",
+    "parent",
+    "teamId"
+   ],
+   "required": []
+  },
+  {
+   "name": "list_release_pipelines",
+   "readOnly": true,
+   "input": [
+    "createdAt",
+    "cursor",
+    "includeArchived",
+    "includeStages",
+    "includeTeams",
+    "isProduction",
+    "limit",
+    "orderBy",
+    "query",
+    "team",
+    "type",
+    "updatedAt"
+   ],
+   "required": []
+  },
+  {
+   "name": "list_releases",
+   "readOnly": true,
+   "input": [
+    "createdAt",
+    "cursor",
+    "hasReleaseNotes",
+    "includeArchived",
+    "includeReleaseNotes",
+    "limit",
+    "orderBy",
+    "pipeline",
+    "query",
+    "stage",
+    "stageType",
+    "updatedAt",
+    "version"
+   ],
+   "required": []
+  },
+  {
+   "name": "get_release",
+   "readOnly": true,
+   "input": [
+    "id",
+    "includeReleaseNotes"
+   ],
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "save_release",
+   "readOnly": false,
+   "input": [
+    "commitSha",
+    "completedAt",
+    "createdAt",
+    "description",
+    "id",
+    "name",
+    "pipeline",
+    "stage",
+    "startDate",
+    "startedAt",
+    "targetDate",
+    "version"
+   ],
+   "required": []
+  },
+  {
+   "name": "list_release_notes",
+   "readOnly": true,
+   "input": [
+    "createdAt",
+    "cursor",
+    "includeArchived",
+    "includeContent",
+    "includeReleases",
+    "limit",
+    "orderBy",
+    "pipeline",
+    "query",
+    "release",
+    "updatedAt"
+   ],
+   "required": []
+  },
+  {
+   "name": "get_release_note",
+   "readOnly": true,
+   "input": [
+    "id",
+    "includeReleases"
+   ],
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "save_release_note",
+   "readOnly": false,
+   "input": [
+    "content",
+    "id",
+    "patch",
+    "pipeline",
+    "rangeFromRelease",
+    "rangeToRelease",
+    "releases",
+    "title"
+   ],
+   "required": []
+  },
+  {
+   "name": "share_issue",
+   "readOnly": false,
+   "input": [
+    "issue",
+    "user"
+   ],
+   "required": [
+    "issue",
+    "user"
+   ]
+  },
+  {
+   "name": "unshare_issue",
+   "readOnly": false,
+   "input": [
+    "issue",
+    "user"
+   ],
+   "required": [
+    "issue",
+    "user"
+   ]
+  },
+  {
+   "name": "list_milestones",
+   "readOnly": true,
+   "input": [
+    "project"
+   ],
+   "required": [
+    "project"
+   ]
+  },
+  {
+   "name": "get_milestone",
+   "readOnly": true,
+   "input": [
+    "project",
+    "query"
+   ],
+   "required": [
+    "project",
+    "query"
+   ]
+  },
+  {
+   "name": "save_milestone",
+   "readOnly": false,
+   "input": [
+    "description",
+    "id",
+    "name",
+    "project",
+    "targetDate"
+   ],
+   "required": [
+    "project"
+   ]
+  },
+  {
+   "name": "get_notifications",
+   "readOnly": true,
+   "input": [
+    "cursor",
+    "limit",
+    "unreadOnly"
+   ],
+   "required": []
+  },
+  {
+   "name": "mark_notification",
+   "readOnly": false,
+   "input": [
+    "id",
+    "read",
+    "snoozedUntilAt"
+   ],
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "list_teams",
+   "readOnly": true,
+   "input": [
+    "ancestorTeam",
+    "createdAt",
+    "cursor",
+    "includeArchived",
+    "limit",
+    "orderBy",
+    "parentTeam",
+    "query",
+    "updatedAt"
+   ],
+   "required": []
+  },
+  {
+   "name": "get_team",
+   "readOnly": true,
+   "input": [
+    "query"
+   ],
+   "required": [
+    "query"
+   ]
+  },
+  {
+   "name": "get_triage_responsibility",
+   "readOnly": true,
+   "input": [
+    "limit",
+    "team",
+    "user"
+   ],
+   "required": [
+    "team"
+   ]
+  },
+  {
+   "name": "list_templates",
+   "readOnly": true,
+   "input": [
+    "team",
+    "type"
+   ],
+   "required": []
+  },
+  {
+   "name": "get_template",
+   "readOnly": true,
+   "input": [
+    "id"
+   ],
+   "required": [
+    "id"
+   ]
+  },
+  {
+   "name": "list_users",
+   "readOnly": true,
+   "input": [
+    "cursor",
+    "limit",
+    "orderBy",
+    "query",
+    "team"
+   ],
+   "required": []
+  },
+  {
+   "name": "get_user",
+   "readOnly": true,
+   "input": [
+    "query"
+   ],
+   "required": [
+    "query"
+   ]
+  },
+  {
+   "name": "get_workspace",
+   "readOnly": true,
+   "input": [],
+   "required": []
+  },
+  {
+   "name": "search_documentation",
+   "readOnly": true,
+   "input": [
+    "page",
+    "query"
+   ],
+   "required": [
+    "query"
+   ]
+  },
+  {
+   "name": "get_status_updates",
+   "readOnly": true,
+   "input": [
+    "createdAt",
+    "cursor",
+    "id",
+    "includeArchived",
+    "initiative",
+    "limit",
+    "orderBy",
+    "project",
+    "type",
+    "updatedAt",
+    "user"
+   ],
+   "required": [
+    "type"
+   ]
+  },
+  {
+   "name": "save_status_update",
+   "readOnly": false,
+   "input": [
+    "body",
+    "health",
+    "id",
+    "initiative",
+    "isDiffHidden",
+    "project",
+    "type"
+   ],
+   "required": [
+    "type"
+   ]
+  },
+  {
+   "name": "delete_status_update",
+   "readOnly": false,
+   "input": [
+    "id",
+    "type"
+   ],
+   "required": [
+    "id",
+    "type"
+   ]
+  }
+ ],
+ "saveIssueInputs": [
+  "addLabels",
+  "addReleases",
+  "assignee",
+  "blockedBy",
+  "blocks",
+  "cycle",
+  "delegate",
+  "description",
+  "dueDate",
+  "duplicateOf",
+  "estimate",
+  "id",
+  "labels",
+  "links",
+  "milestone",
+  "parentId",
+  "patch",
+  "priority",
+  "project",
+  "relatedTo",
+  "removeBlockedBy",
+  "removeBlocks",
+  "removeLabels",
+  "removeRelatedTo",
+  "removeReleases",
+  "setReleases",
+  "slaBreachesAt",
+  "slaType",
+  "state",
+  "team",
+  "template",
+  "title"
+ ]
+}

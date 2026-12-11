@@ -1,0 +1,195 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "one Sentry issue's entry, as issue-report's entryOf builds it, without its draft",
+  "description": "One file: ch-access-linear's write tools keep a byte-equal copy, and each repository pins its sha256 in a test. A link must also equal https://<org>.sentry.io/issues/<shortId>, rebuilt from the run's org; that check is the reader's, since the org is not in the entry.",
+  "type": "object",
+  "properties": {
+    "shortId": {
+      "type": "string",
+      "pattern": "^[A-Z0-9][A-Z0-9_-]{0,49}-[0-9A-Z]{1,12}$"
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 80
+    },
+    "culprit": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 200
+    },
+    "level": {
+      "enum": [
+        "fatal",
+        "error",
+        "warning",
+        "info",
+        "debug"
+      ]
+    },
+    "count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "users": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "firstSeen": {
+      "$ref": "#/$defs/time"
+    },
+    "lastSeen": {
+      "$ref": "#/$defs/time"
+    },
+    "link": {
+      "type": "string",
+      "pattern": "^https://[a-z0-9][a-z0-9_-]{0,49}\\.sentry\\.io/issues/[A-Z0-9][A-Z0-9_-]{0,49}-[0-9A-Z]{1,12}$"
+    },
+    "frames": {
+      "type": "array",
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "function": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "file",
+          "function",
+          "line"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "owner": {
+      "type": "object",
+      "properties": {
+        "assignedTo": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "assignedTo"
+      ],
+      "additionalProperties": false
+    },
+    "linear": {
+      "type": "object",
+      "properties": {
+        "match": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/$defs/linearId"
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 120
+                },
+                "state": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 40
+                },
+                "open": {
+                  "type": "boolean"
+                },
+                "linkedBySentry": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "title",
+                "state",
+                "open",
+                "linkedBySentry"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "possibleMatch": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/linearId"
+            }
+          ]
+        }
+      },
+      "required": [
+        "match",
+        "possibleMatch"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "shortId",
+    "title",
+    "culprit",
+    "level",
+    "count",
+    "users",
+    "firstSeen",
+    "lastSeen",
+    "link",
+    "frames",
+    "owner",
+    "linear"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "time": {
+      "type": "string",
+      "maxLength": 40,
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?Z$"
+    },
+    "linearId": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9]{0,9}-[0-9]{1,9}$"
+    }
+  }
+}
