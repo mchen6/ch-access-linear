@@ -45,3 +45,10 @@ test('the write inputs name no team and take no other key; both answers can say 
     assert.strictEqual(v(`/linearService/${action}/output`)({written: false, why: 'teamUnread', detail: DETAIL.teamUnread}), true, action);
   }
 });
+
+test('getIssue and the lists say Linear\'s isError alike: \'error\' is in each answer\'s why', () => {
+  for (const action of ['getIssue', 'search', 'readBack', 'comments']) {
+    const answer = action === 'getIssue' ? {ok: false, why: 'error'} : {complete: false, why: 'error'};
+    assert.ok(v(`/linearService/${action}/output`)(answer), action);
+  }
+});
