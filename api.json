@@ -8,7 +8,7 @@
         "actionList": [
           {
             "name": "team",
-            "description": "The Linear team named by the linearTeam setting, looked up by its key: its id, or why it wasn't found.",
+            "description": "The Linear team named by the linearTeam setting, looked up by its key: its id, or why it couldn't be looked up.",
             "input": {
               "schema": "/linearService/team/input"
             },
@@ -73,7 +73,7 @@
           },
           {
             "name": "pending",
-            "description": "The writes earlier calls started or made for one Sentry organization and one Linear team, from this machine's records: those not known to be finished, and those made in the last 24 hours and 10 minutes. It writes nothing.",
+            "description": "The writes earlier calls started or made for one Sentry organization and one Linear team, from this machine's records: those not known to be finished, and those made in the last 24 hours and 10 minutes. It writes nothing to Linear and changes none of its records.",
             "input": {
               "schema": "/linearService/pending/input"
             },
