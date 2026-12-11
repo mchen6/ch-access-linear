@@ -165,7 +165,7 @@ test('a part that reorders lines makes every field the placeholder', async () =>
   const reorder = (l) => { const m = markerAt(l); const [p0, p1, p2] = m.map(([k]) => k); return [l[p0], l[p2], ...l.slice(p2 + 1), ...l.slice(p0 + 1, p1), ...l.slice(p1, p2)]; };
   for (const part of ['logClean', 'redact']) {
     const parts = {redact: async (l) => l, logClean: lc(async (l) => l), plain: same, randomHex};
-    parts[part] = onceThen(reorder);
+    parts[part] = part === 'logClean' ? lc(onceThen(reorder)) : onceThen(reorder);
     const r = await makeBatch(parts)(['a', 'b', 'c']);
     assert.deepStrictEqual(r.texts, [PH, PH, PH], part);
     assert.strictEqual(r.withheld, 3);
@@ -177,7 +177,7 @@ test('a part that repeats a marker line makes every field the placeholder', asyn
   const repeat = (l) => { const m = markerAt(l); const [, p1, p2] = m.map(([k]) => k); return [...l.slice(0, p1), l[p2], ...l.slice(p1)]; };
   for (const part of ['logClean', 'redact']) {
     const parts = {redact: async (l) => l, logClean: lc(async (l) => l), plain: same, randomHex};
-    parts[part] = onceThen(repeat);
+    parts[part] = part === 'logClean' ? lc(onceThen(repeat)) : onceThen(repeat);
     assert.deepStrictEqual((await makeBatch(parts)(['a', 'b', 'c'])).texts, [PH, PH, PH], part);
   }
 });
