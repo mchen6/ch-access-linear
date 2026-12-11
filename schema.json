@@ -652,11 +652,6 @@
             ],
             "additionalProperties": false
           },
-          "team": {
-            "title": "the team's id, from the team action",
-            "type": "string",
-            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-          },
           "notAfter": {
             "title": "a time in ms after which no write is started",
             "type": "integer",
@@ -667,7 +662,6 @@
           "org",
           "entry",
           "window",
-          "team",
           "notAfter"
         ],
         "additionalProperties": false
@@ -729,6 +723,7 @@
               "busy",
               "scope",
               "rate",
+              "teamUnread",
               "unknown"
             ]
           },
@@ -801,11 +796,6 @@
             ],
             "additionalProperties": false
           },
-          "team": {
-            "title": "the team's id, from the team action",
-            "type": "string",
-            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-          },
           "notAfter": {
             "title": "a time in ms after which no write is started",
             "type": "integer",
@@ -816,7 +806,6 @@
           "org",
           "entry",
           "window",
-          "team",
           "notAfter"
         ],
         "additionalProperties": false
@@ -878,6 +867,7 @@
               "busy",
               "scope",
               "rate",
+              "teamUnread",
               "unknown"
             ]
           },

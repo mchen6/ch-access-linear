@@ -51,9 +51,11 @@ const entryOf = (match) => ({
 });
 const OPEN = {id: 'ENG-1', title: null, state: null, open: true, linkedBySentry: false};
 const window = {from: '2026-12-03T00:00:00.000Z', to: '2026-12-10T00:00:00.000Z'};
-const inputOf = (entry) => ({org: ORG, entry, window, team: A.TEAM_ID, notAfter: Date.now() + 30000});
+const inputOf = (entry) => ({org: ORG, entry, window, notAfter: Date.now() + 30000});
+const settings = {'ch-access-linear': {linearTeam: 'ENG'}};
 // filed: whether the search finds an open issue holding the link (addComment's case) or none (createIssue's)
 const linearOf = (filed) => (tool, args) => {
+  if (tool === 'get_team') return A.getTeamAnswer();
   if (tool === 'list_issues' && 'query' in args) return A.listIssuesAnswer(filed ? [A.listItem({uuid: ISSUE, id: 'ENG-1', description: desc})] : []);
   if (tool === 'list_issues') return A.listIssuesAnswer([]);
   if (tool === 'get_issue') return A.getIssueAnswer({uuid: ISSUE, id: 'ENG-1', description: desc});
@@ -65,9 +67,9 @@ const noSentry = () => { throw new Error('no Sentry call is expected'); };
 
 test('the shipped handlers compose with the pinned draftOf, pass the last hop, read Linear and record in the store', async () => {
   // a create is written; a comment from a store less than 24 h old is a draft (cap storeYoung)
-  const cases = {createIssue: [entryOf(null), false, ['list_issues', 'list_issues', 'save_issue']], addComment: [entryOf(OPEN), true, ['list_issues', 'get_issue', 'list_comments']]};
+  const cases = {createIssue: [entryOf(null), false, ['get_team', 'list_issues', 'list_issues', 'save_issue']], addComment: [entryOf(OPEN), true, ['get_team', 'list_issues', 'get_issue', 'list_comments']]};
   for (const [name, [entry, filed, reads]] of Object.entries(cases)) {
-    const s = makeStandIn({linear: linearOf(filed), sentry: noSentry, clock: () => 0});
+    const s = makeStandIn({linear: linearOf(filed), sentry: noSentry, clock: () => 0, settings});
     const r = await HANDLERS[name](inputOf(entry), s.ctxOf('ch-access-linear'));
     const want = name === 'createIssue'
       ? {written: true, kind: 'create', linearId: MADE, teamId: A.TEAM_ID, identifier: 'ENG-7', url: 'https://linear.app/acme-example/issue/ENG-7/typeerror-boom'}
@@ -80,15 +82,15 @@ test('the shipped handlers compose with the pinned draftOf, pass the last hop, r
   }
 });
 
-test('an entry draftOf would not make (times not in assemble\'s form, a name with names not shown) is input, with no call', async () => {
+test('an entry draftOf would not make (times not in assemble\'s form, a name with names not shown) is input, with no call but the team\'s lookup', async () => {
   const noMs = {...entryOf(null), firstSeen: '2026-12-09T10:00:00Z'};
   const named = {...entryOf(null), owner: {assignedTo: 'Ada Example'}};
   for (const entry of [noMs, named]) {
     for (const [name, handler] of Object.entries(HANDLERS)) {
-      const s = makeStandIn({linear: linearOf(false), sentry: noSentry, clock: () => 0});
+      const s = makeStandIn({linear: linearOf(false), sentry: noSentry, clock: () => 0, settings});
       const r = await handler(inputOf(entry), s.ctxOf('ch-access-linear'));
       assert.deepStrictEqual(r, {output: {written: false, why: 'input', detail: DETAIL.input}}, name);
-      assert.strictEqual(s.calls.length, 0, name);
+      assert.deepStrictEqual(s.calls.map((c) => c.tool), ['get_team'], name);
     }
   }
 });
@@ -100,7 +102,7 @@ test('one clock: shippedDeps({clock}) is the makers\', the store\'s and the last
   const deps = shippedDeps({dataDir, clock: () => T});
   assert.strictEqual(deps.clock(), T);
   const tool = makeCreateIssue({...deps, scopes: makeScopes()});
-  const s = makeStandIn({linear: linearOf(false), sentry: noSentry, clock: () => T});
+  const s = makeStandIn({linear: linearOf(false), sentry: noSentry, clock: () => T, settings});
   const r = await tool({...inputOf(entryOf(null)), notAfter: T + 30000}, s.ctxOf('ch-access-linear'));
   assert.strictEqual(r.written, true, JSON.stringify(r));
   const doc = JSON.parse(fs.readFileSync(path.join(dataDir, 'store.json'), 'utf8'));

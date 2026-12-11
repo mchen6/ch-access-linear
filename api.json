@@ -21,7 +21,7 @@
           },
           {
             "name": "search",
-            "description": "The Linear issues of a team that a search finds, read to the end (at most 1,000): by a Sentry issue's link, or by its short id and one word of its title.",
+            "description": "The Linear issues of a team that a search finds, read to the end (at most 1,000): by a Sentry issue's link, or by its short id, one word of its title, or both.",
             "input": {
               "schema": "/linearService/search/input"
             },

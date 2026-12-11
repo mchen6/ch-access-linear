@@ -29,7 +29,7 @@ const entryOf = (over = {}) => ({
   frames: [{file: 'lib/retry.js', function: 'retry', line: 12}], owner: {assignedTo: null},
   linear: {match: {id: 'ENG-1', title: null, state: null, open: true, linkedBySentry: false}, possibleMatch: null}, ...over
 });
-const inputOf = (over = {}) => ({org: ORG, entry: entryOf(), window: {from: '2026-12-03T12:00:00Z', to: '2026-12-10T12:00:00Z'}, team: TEAM, notAfter: NOW + 30000, ...over});
+const inputOf = (over = {}) => ({org: ORG, entry: entryOf(), window: {from: '2026-12-03T12:00:00Z', to: '2026-12-10T12:00:00Z'}, notAfter: NOW + 30000, ...over});
 // the composer stands in for issue-report's draftOf: the marker line, the counts, this issue's link once
 const compose = (entry) => ({kind: 'comment', on: 'ENG-1', body: [`${MARKER}; events through 2026-12-10`, `Seen ${entry.count} times.`, `Sentry issue: ${entry.link}`].join('\n')});
 
@@ -37,6 +37,7 @@ const desc = `Sentry issue: [${LINK}](<${LINK}>)`;
 const holder = (over = {}) => A.listItem({uuid: ISSUE, id: 'ENG-1', description: desc, url: ISSUE_URL, ...over});
 const marked = (at) => A.comment({body: `${MARKER}; events through 2026-12-09\nSeen 2 times.`, createdAt: new Date(at).toISOString()});
 const linearOf = (over = {}) => (tool, args, n) => {
+  if (tool === 'get_team') return over.team ? over.team(args, n) : A.getTeamAnswer();
   if (tool === 'list_issues' && 'query' in args) return over.search ? over.search(args, n) : A.listIssuesAnswer([holder()]);
   if (tool === 'get_issue') return over.get ? over.get(args, n) : A.getIssueAnswer({uuid: ISSUE, id: 'ENG-1', description: desc, url: ISSUE_URL});
   if (tool === 'list_comments') return over.comments ? over.comments(args, n) : A.listCommentsAnswer([]);
@@ -45,8 +46,8 @@ const linearOf = (over = {}) => (tool, args, n) => {
 };
 const noSentry = () => { throw new Error('no Sentry call is expected'); };
 
-function setupOn({kind, linear = {}, clock = () => NOW, fail, ageMs = 48 * H, openStore, scopes = makeScopes(), composer = compose} = {}) {
-  const s = makeStandIn({linear: linearOf(linear), sentry: noSentry, clock});
+function setupOn({kind, settings = {'ch-access-linear': {linearTeam: 'ENG'}}, linear = {}, clock = () => NOW, fail, ageMs = 48 * H, openStore, scopes = makeScopes(), composer = compose} = {}) {
+  const s = makeStandIn({linear: linearOf(linear), sentry: noSentry, clock, settings});
   const st = makeStore(kind, {clock, fail, ageMs});
   const lastHop = (ctx, {notAfter}) => makeLastHop({...partsOf(ctx, {notAfter, clock}), plain: (x) => x});
   const addComment = makeAddComment({
@@ -79,17 +80,18 @@ both('a comment goes on the open holder, the body byte for byte, recorded made o
   assert.strictEqual(t.s.violations.length, 0);
 });
 
-both('input, a missing composer, a draft of another kind or a refused last hop is input, with no Linear call', async (setup) => {
-  for (const opts of [
-    {input: inputOf({team: 'ENG'})},
-    {input: inputOf({entry: entryOf({link: `https://other-example.sentry.io/issues/${SHORT}`})})},
-    {composer: null},
-    {composer: (e) => ({kind: 'issue', title: 'x', body: `Sentry issue: ${e.link}`})},
-    {input: inputOf({entry: entryOf({culprit: `see https://${ORG}.sentry.io/issues/APP-2`})})}
+both('input, a missing composer, a draft of another kind or a refused last hop is input, with no Linear call but the team\'s lookup', async (setup) => {
+  for (const [opts, lookedUp] of [
+    [{input: inputOf({team: 'ENG'})}, false],
+    [{input: inputOf({team: TEAM})}, false], // the caller has no say in the team
+    [{input: inputOf({entry: entryOf({link: `https://other-example.sentry.io/issues/${SHORT}`})})}, false],
+    [{composer: null}, true],
+    [{composer: (e) => ({kind: 'issue', title: 'x', body: `Sentry issue: ${e.link}`})}, true],
+    [{input: inputOf({entry: entryOf({culprit: `see https://${ORG}.sentry.io/issues/APP-2`})})}, true]
   ]) {
     const t = setup(opts);
     assert.deepStrictEqual(await t.run(opts.input), refused('input'));
-    assert.strictEqual(t.linearCalls().length, 0);
+    assert.deepStrictEqual(t.linearCalls().map((c) => c.tool), lookedUp ? ['get_team'] : []);
     assert.strictEqual(t.st.locks, 0);
   }
 });
@@ -158,12 +160,12 @@ both('comments that can\'t be read to their end are unread, with the comment\'s 
   }
 });
 
-both('the 50 comments are a team\'s in any letter case of its id, the caller\'s or the store\'s', async (setup) => {
+both('the 50 comments are a team\'s in any letter case of its id, get_team\'s or the store\'s', async (setup) => {
   const UP = TEAM.toUpperCase();
-  for (const [stored, caller] of [[TEAM, UP], [UP, TEAM]]) {
-    const t = setup();
+  for (const [stored, looked] of [[TEAM, UP], [UP, TEAM]]) {
+    const t = setup({linear: {team: () => A.getTeamAnswer({id: looked})}});
     for (let i = 0; i < 50; i++) t.st.made.set(`${ORG}/APP-${i}`, {key: `${ORG}/APP-${i}`, kind: 'comment', linearId: A.uuidOf(200 + i), teamId: stored, identifier: null, url: null, at: NOW - H});
-    assert.deepStrictEqual(await t.run(inputOf({team: caller})), capped('comments'), `${stored} then ${caller}`);
+    assert.deepStrictEqual(await t.run(), capped('comments'), `${stored} then ${looked}`);
     assert.strictEqual(t.saves().length, 0);
   }
 });
@@ -211,15 +213,48 @@ both('an open intent for the key is dup; a made comment is left to one in 23 h, 
   }
 });
 
-both('Linear\'s team id in another letter case is the same team: answered and recorded as the input\'s', async (setup) => {
+both('Linear\'s team id in another letter case is the same team: answered and recorded as the setting\'s', async (setup) => {
   const t = setup({linear: {get: () => A.getIssueAnswer({uuid: ISSUE, id: 'ENG-1', description: desc, url: ISSUE_URL, teamId: TEAM.toUpperCase()})}});
   assert.deepStrictEqual(await t.run(), WRITTEN);
   assert.strictEqual(t.st.made.get(KEY).teamId, TEAM);
 });
 
-both('the answer\'s team id is lower-case, whatever the caller\'s letter case', async (setup) => {
-  const t = setup();
-  assert.deepStrictEqual(await t.run(inputOf({team: TEAM.toUpperCase()})), WRITTEN);
+both('the answer\'s team id is lower-case, whatever get_team\'s letter case', async (setup) => {
+  const t = setup({linear: {team: () => A.getTeamAnswer({id: TEAM.toUpperCase()})}});
+  assert.deepStrictEqual(await t.run(), WRITTEN);
+});
+
+both('the team is the linearTeam setting\'s, looked up first on every call: an issue in another team is team', async (setup) => {
+  const OTHER = A.uuidOf(50);
+  const t = setup({linear: {team: () => A.getTeamAnswer({id: OTHER})}});
+  assert.deepStrictEqual(await t.run(), refused('team'));
+  const calls = t.linearCalls();
+  assert.deepStrictEqual([calls[0].tool, calls[0].args], ['get_team', {query: 'ENG'}]);
+  assert.ok(calls.filter((c) => c.tool === 'list_issues').every((c) => c.args.team === OTHER));
+  assert.strictEqual(t.saves().length, 0);
+});
+
+both('the setting\'s team not returned, the lookup failing, no setting or a malformed one is teamUnread: no part call, no store, no save', async (setup) => {
+  for (const [name, o] of [
+    ['an error', {linear: {team: () => ({isError: true, content: [{type: 'text', text: 'Linear says no'}]})}}],
+    ['another key', {linear: {team: () => A.getTeamAnswer({key: 'OPS'})}}],
+    ['not reached', {linear: {team: () => new Error('transport')}}],
+    ['no setting', {settings: {}}],
+    ['a malformed setting', {settings: {'ch-access-linear': {linearTeam: 'not a key'}}}]
+  ]) {
+    const t = setup(o);
+    assert.deepStrictEqual(await t.run(), {written: false, why: 'teamUnread', detail: DETAIL.teamUnread}, name);
+    assert.ok(t.s.calls.every((c) => c.remote === 'linear' && c.tool === 'get_team'), name);
+    assert.strictEqual(t.st.locks, 0, name);
+  }
+});
+
+both('a lookup slow enough to pass notAfter makes the write late: the save is never sent', async (setup) => {
+  let now = NOW;
+  const t = setup({clock: () => now, linear: {team: () => { now = NOW + 31000; return A.getTeamAnswer(); }}});
+  assert.deepStrictEqual(await t.run(), refused('late'));
+  assert.strictEqual(t.saves().length, 0);
+  assert.strictEqual(t.st.intents.size, 0);
 });
 
 both('a key that can\'t comment (403) is scope; later comments answer scope with no call; creates are not remembered', async (setup) => {
@@ -290,4 +325,21 @@ test('the marker is the first line of the pinned draftOf\'s comment, up to its "
   assert.strictEqual(d && d.kind, 'comment');
   const first = d.body.split('\n')[0];
   assert.strictEqual(first.slice(0, first.indexOf('; ')), MARKER);
+});
+
+both('a lookup that fails once the cutoff has passed is late, not teamUnread: no part call, no save', async (setup) => {
+  for (const answer of [() => new Error('transport'), () => ({isError: true, content: [{type: 'text', text: 'Linear says no'}]})]) {
+    let now = NOW;
+    const t = setup({clock: () => now, linear: {team: () => { now = NOW + 31000; return answer(); }}});
+    assert.deepStrictEqual(await t.run(), refused('late'));
+    assert.ok(t.s.calls.every((c) => c.remote === 'linear' && c.tool === 'get_team'));
+    assert.strictEqual(t.st.locks, 0);
+  }
+});
+
+both('a lookup Linear refuses with 429 is rate: no part call, no save', async (setup) => {
+  const t = setup({linear: {team: () => ({isError: true, content: [{type: 'text', text: JSON.stringify({status: 429})}]})}});
+  assert.deepStrictEqual(await t.run(), refused('rate'));
+  assert.ok(t.s.calls.every((c) => c.remote === 'linear' && c.tool === 'get_team'));
+  assert.strictEqual(t.st.locks, 0);
 });

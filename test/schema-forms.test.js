@@ -35,3 +35,13 @@ test('pending\'s open intent: a create has no issue id, a comment has its issue\
     assert.strictEqual(ok(intent(kind, issueId)), want, `${kind} ${issueId}`);
   }
 });
+
+test('the write inputs name no team and take no other key; both answers can say teamUnread', () => {
+  const {DETAIL} = require('../lib/write-common');
+  for (const action of ['createIssue', 'addComment']) {
+    const input = schema.linearService[action].input;
+    assert.strictEqual(input.additionalProperties, false, action);
+    assert.ok(!('team' in input.properties) && !input.required.includes('team'), action);
+    assert.strictEqual(v(`/linearService/${action}/output`)({written: false, why: 'teamUnread', detail: DETAIL.teamUnread}), true, action);
+  }
+});
