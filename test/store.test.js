@@ -410,6 +410,24 @@ test('an open intent counts and blocks for 48 h; past that every read ignores it
   assert.deepStrictEqual(onDisk(dir).intents.map((i) => [i.key, i.startedAt]), [[K1, T0 + 48 * H + 1]]);
 });
 
+test('a made-record counts for 48 h; past that every read ignores it, before any write drops it', async () => {
+  const dir = tmpDir();
+  const c = clockAt();
+  const st = await storeWith(dir, c, [
+    [K1, {kind: 'create', team: TEAM, issueId: null}, madeOf(ISSUE), 0],
+    [K2, {kind: 'comment', team: TEAM, issueId: ISSUE2}, madeOf(ISSUE2), 0]
+  ]);
+  const reads = () => st.withLock(async (tx) => ({
+    k1: tx.made(K1) != null, create: tx.madeCreate(K1) != null, k2: tx.made(K2) != null, since: tx.madeSince(0).length,
+    creates: tx.creates(TEAM, 0).uuids.length, comments: tx.comments(TEAM, 0), last: tx.lastComment(ISSUE2)
+  }));
+  c.t = T0 + 48 * H; // exactly 48 h old: still read
+  assert.deepStrictEqual(await reads(), {k1: true, create: true, k2: true, since: 2, creates: 1, comments: 1, last: T0});
+  c.t = T0 + 48 * H + 1; // past 48 h: no read sees them, though no write has dropped them yet
+  assert.deepStrictEqual(await reads(), {k1: false, create: false, k2: false, since: 0, creates: 0, comments: 0, last: null});
+  assert.strictEqual(onDisk(dir).made.length, 2);
+});
+
 test('an intent a failed directory fsync left on disk is open, and ages out after 48 h', async () => {
   const dir = tmpDir();
   const c = clockAt();

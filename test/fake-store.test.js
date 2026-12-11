@@ -20,3 +20,22 @@ test('the fake refuses close() with no open intent for the key, as the store doe
     await tx.close('acme-example/APP-1', {notMade: true});
   });
 });
+
+test('the fake reads no made-record older than 48 h, as the store does', async () => {
+  const H = 60 * 60 * 1000;
+  const c = {t: 0};
+  const st = makeFakeStore({clock: () => c.t});
+  const team = '00000000-0000-4000-8000-00000000000a';
+  const issue = '00000000-0000-4000-8000-0000000000c2';
+  const rec = (key, kind, linearId) => ({key, kind, linearId, teamId: team, identifier: 'ENG-12', url: 'https://linear.app/acme-example/issue/ENG-12', at: 0});
+  st.made.set('acme-example/APP-1F', rec('acme-example/APP-1F', 'create', '00000000-0000-4000-8000-0000000000c1'));
+  st.made.set('acme-example/APP-2G', rec('acme-example/APP-2G', 'comment', issue));
+  const reads = () => st.store.withLock(async (tx) => ({
+    k1: tx.made('acme-example/APP-1F') != null, create: tx.madeCreate('acme-example/APP-1F') != null, since: tx.madeSince(0).length,
+    creates: tx.creates(team, 0).uuids.length, comments: tx.comments(team, 0), last: tx.lastComment(issue)
+  }));
+  c.t = 48 * H; // exactly 48 h old: still read
+  assert.deepStrictEqual(await reads(), {k1: true, create: true, since: 2, creates: 1, comments: 1, last: 0});
+  c.t = 48 * H + 1; // past 48 h: no read sees them
+  assert.deepStrictEqual(await reads(), {k1: false, create: false, since: 0, creates: 0, comments: 0, last: null});
+});

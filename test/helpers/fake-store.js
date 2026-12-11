@@ -29,18 +29,21 @@ function makeFakeStore({clock, fail = {}, ageMs = null} = {}) {
   const made = new MadeLog();
   // as lib/store.js: an open intent older than 48 h is seen by no read
   const live = () => [...intents.values()].filter((i) => clock() - i.startedAt <= 48 * 60 * 60 * 1000);
+  // as lib/store.js: a made-record older than 48 h is seen by no read
+  const recent = () => { const now = clock(); return [...made.values()].filter((m) => now - m.at <= 48 * 60 * 60 * 1000); };
+  // as lib/store.js: a key's latest record is the one with the latest time (the later one made, on a tie)
+  const latest = (rs) => { let m; for (const r of rs) if (m === undefined || r.at >= m.at) m = r; return m; };
   const log = [];
   let locks = 0;
   const tx = {
     made: (key) => {
       log.push('made');
-      const m = made.get(key);
+      const m = latest(recent().filter((r) => r.key === key));
       return m == null ? null : {kind: m.kind, linearId: m.linearId, teamId: m.teamId, identifier: m.identifier, url: m.url, at: m.at};
     },
     madeCreate: (key) => {
       log.push('madeCreate');
-      let m;
-      for (const r of made.values()) if (r.key === key && r.kind === 'create') m = r;
+      const m = latest(recent().filter((r) => r.key === key && r.kind === 'create'));
       return m == null ? null : {kind: m.kind, linearId: m.linearId, teamId: m.teamId, identifier: m.identifier, url: m.url, at: m.at};
     },
     openIntent: (key) => {
@@ -49,22 +52,22 @@ function makeFakeStore({clock, fail = {}, ageMs = null} = {}) {
       return i == null ? null : {kind: i.kind, team: i.team, issueId: i.issueId, startedAt: i.startedAt};
     },
     openIntents: () => { log.push('openIntents'); return live().map((i) => ({...i})).sort((a, b) => a.startedAt - b.startedAt); },
-    madeSince: (ms) => { log.push('madeSince'); return [...made.values()].filter((m) => m.at >= ms).map((m) => ({...m})).sort((a, b) => a.at - b.at); },
+    madeSince: (ms) => { log.push('madeSince'); return recent().filter((m) => m.at >= ms).map((m) => ({...m})).sort((a, b) => a.at - b.at); },
     creates: (teamId, sinceMs) => {
       log.push('creates');
-      const uuids = [...made.values()].filter((m) => m.kind === 'create' && m.at >= sinceMs && (m.teamId === null || lower(m.teamId) === lower(teamId))).map((m) => m.linearId);
+      const uuids = recent().filter((m) => m.kind === 'create' && m.at >= sinceMs && (m.teamId === null || lower(m.teamId) === lower(teamId))).map((m) => m.linearId);
       const open = live().filter((i) => i.kind === 'create' && lower(i.team) === lower(teamId)).length;
       return {uuids, openIntents: open};
     },
     comments: (teamId, sinceMs) => {
       log.push('comments');
-      return [...made.values()].filter((m) => m.kind === 'comment' && m.at >= sinceMs && (m.teamId === null || lower(m.teamId) === lower(teamId))).length
+      return recent().filter((m) => m.kind === 'comment' && m.at >= sinceMs && (m.teamId === null || lower(m.teamId) === lower(teamId))).length
         + live().filter((i) => i.kind === 'comment' && lower(i.team) === lower(teamId)).length;
     },
     lastComment: (issueId) => {
       log.push('lastComment');
       let last = null;
-      for (const m of made.values()) if (m.kind === 'comment' && m.linearId === issueId && (last === null || m.at > last)) last = m.at;
+      for (const m of recent()) if (m.kind === 'comment' && m.linearId === issueId && (last === null || m.at > last)) last = m.at;
       for (const i of live()) if (i.kind === 'comment' && i.issueId === issueId && (last === null || i.startedAt > last)) last = i.startedAt;
       return last;
     },
