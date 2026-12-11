@@ -331,6 +331,26 @@ test('the write tools in a real runtime', {timeout: 240000}, async (t) => {
       const made = JSON.parse(fs.readFileSync(STORE, 'utf8')).made;
       assert.deepStrictEqual(made.map((m) => [m.key, m.kind, m.url]), [[`${ORG}/APP-S1`, 'create', 'https://linear.app/acme-example/issue/ENG-7']]);
     });
+    // (before the 403 rows: from those on, this runtime refuses creates)
+    // the same run again at once: the create it just sent is found as the open holder, and nothing more is written on it
+    await t.test('E2: a comment on the issue this machine just created', async () => {
+      setStore(old());
+      linear.route = routeOf('APP-E6');
+      const created = await rt.call('createIssue', createOf('APP-E6'));
+      assert.strictEqual(created.answered.written, true, created.answered.why);
+      const mine = {uuid: created.answered.linearId, id: created.answered.identifier, createdAt: iso(Date.now())};
+      const route = routeOf('APP-E6', {search: held('APP-E6', mine)});
+      linear.route = async (tool, args) => (tool === 'get_issue' ? A.getIssueAnswer(holder('APP-E6', mine)) : route(tool, args));
+      const before = linear.calls.length;
+      const errors = linear.errors.length;
+      const out = await rt.call('addComment', comment('APP-E6'));
+      assert.deepStrictEqual(out, {answered: {written: false, why: 'cap', cap: 'afterCreate', detail: DETAIL.cap.afterCreate}});
+      assert.deepStrictEqual(linear.calls.slice(before).map((c) => c.tool), ['get_team', 'list_issues', 'get_issue', 'list_comments']);
+      assert.deepStrictEqual(linear.errors.slice(errors), []);
+      // (no intent was opened for the comment)
+      assert.deepStrictEqual(JSON.parse(fs.readFileSync(STORE, 'utf8')).intents, []);
+      reached.add('cap.afterCreate');
+    });
     await row('a slot holding a Sentry link', 'input', {shortId: 'APP-I1', calls: ['get_team'], args: createOf('APP-I1', {entry: entryOf('APP-I1', {title: `see ${linkOf('APP-ZZ')}`})})});
     await row('get_team doesn\'t return the setting\'s team', 'teamUnread', {shortId: 'APP-W1', calls: ['get_team'], route: {team: () => failed(500)}});
     await row('the search fails', 'unread.create', {shortId: 'APP-U1', calls: ['get_team', 'list_issues'], route: {search: () => failed(500)}});

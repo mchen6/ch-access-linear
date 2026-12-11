@@ -25,7 +25,8 @@ Each action is `linearService.<name>`:
   checks the text first, searches Linear for an issue that already links to it, and creates at most 20 issues a team for
   each Sentry organization in any 24 hours.
 - `addComment`: Adds one comment to the open Linear issue that links to a Sentry issue, or says why not. It finds that
-  issue itself, and adds at most one comment an issue in any 23 hours and, from each machine, 50 a team in any 24 hours.
+  issue itself, and adds at most one comment an issue in any 23 hours, none from the machine that created the issue in
+  its first 23 hours, and, from each machine, 50 a team in any 24 hours.
 
 ## Settings and key
 
@@ -44,9 +45,9 @@ Each action is `linearService.<name>`:
 ## Limits on writes
 
 Pack 2 creates at most 20 new issues a team for each Sentry organization in any 24 hours, and adds at most one comment
-an issue every 23 hours (so a daily run comments once a day) and, from each machine, at most 50 comments a team in any
-24 hours. For its first 24 hours of keeping records on a machine, such as a fresh CI runner, it drafts comments instead
-of adding them; new issues are still created.
+an issue every 23 hours (so a daily run comments once a day), none from the machine that created the issue in its first
+23 hours, and, from each machine, at most 50 comments a team in any 24 hours. For its first 24 hours of keeping records
+on a machine, such as a fresh CI runner, it drafts comments instead of adding them; new issues are still created.
 
 The records it keeps on this machine, of writes under way and writes made, are in the module's data folder. No read
 uses a record older than 48 hours, and the next write removes it.

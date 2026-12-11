@@ -67,8 +67,8 @@ function makeFakeStore({clock, fail = {}, ageMs = null} = {}) {
     lastComment: (issueId) => {
       log.push('lastComment');
       let last = null;
-      for (const m of recent()) if (m.kind === 'comment' && m.linearId === issueId && (last === null || m.at > last)) last = m.at;
-      for (const i of live()) if (i.kind === 'comment' && i.issueId === issueId && (last === null || i.startedAt > last)) last = i.startedAt;
+      for (const m of recent()) if (m.kind === 'comment' && lower(m.linearId) === lower(issueId) && (last === null || m.at > last)) last = m.at;
+      for (const i of live()) if (i.kind === 'comment' && lower(i.issueId) === lower(issueId) && (last === null || i.startedAt > last)) last = i.startedAt;
       return last;
     },
     open: async (key, intent) => {

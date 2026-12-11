@@ -21,6 +21,17 @@ test('the fake refuses close() with no open intent for the key, as the store doe
   });
 });
 
+test('the fake\'s lastComment finds an issue\'s comments in any letter case, as the store does', async () => {
+  const st = makeFakeStore({clock: () => 0});
+  const issue = '00000000-0000-4000-8000-0000000000c2';
+  const up = issue.toUpperCase();
+  st.made.set('acme-example/APP-2G', {key: 'acme-example/APP-2G', kind: 'comment', linearId: up, teamId: null, identifier: 'ENG-12', url: null, at: 0});
+  st.intents.set('acme-example/APP-3H', {key: 'acme-example/APP-3H', kind: 'comment', team: 'x', issueId: up, startedAt: 0});
+  assert.strictEqual(await st.store.withLock(async (tx) => tx.lastComment(issue)), 0);
+  st.made.records.length = 0;
+  assert.strictEqual(await st.store.withLock(async (tx) => tx.lastComment(issue)), 0, 'the open intent alone');
+});
+
 test('the fake reads no made-record older than 48 h, as the store does', async () => {
   const H = 60 * 60 * 1000;
   const c = {t: 0};
