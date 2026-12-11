@@ -1,0 +1,330 @@
+'use strict';
+// linearService.createIssue (lib/create-issue.js): the order of its checks, what it sends, what the store records and
+// what it answers, for each `why`. Linear and the parts are the stand-in's; the store is the fake and lib/store.js (test/helpers/stores.js).
+const test = require('node:test');
+const assert = require('node:assert');
+const {makeStandIn} = require('../testing/stand-in');
+const A = require('../testing/linear-answers');
+const {makeLastHop} = require('../lib/last-hop');
+const {partsOf} = require('../lib/parts');
+const {makeCreateIssue, makeScopes, DETAIL} = require('../lib/create-issue');
+const {StoreError, LockBusy} = require('./helpers/fake-store');
+const {makeStore, KINDS, removeAll} = require('./helpers/stores');
+
+const NOW = Date.parse('2026-12-10T12:00:00.000Z');
+const ORG = 'acme-example';
+const SHORT = 'APP-1F';
+const LINK = `https://${ORG}.sentry.io/issues/${SHORT}`;
+const KEY = `${ORG}/${SHORT}`;
+const TEAM = A.TEAM_ID;
+const MADE = A.uuidOf(7);
+const URL_FULL = 'https://linear.app/acme-example/issue/ENG-7/typeerror-boom-in-retry';
+const URL_CUT = 'https://linear.app/acme-example/issue/ENG-7';
+
+const entryOf = (over = {}) => ({
+  shortId: SHORT, title: 'TypeError: boom in retry', culprit: 'lib/retry.js in retry', level: 'error', count: 3, users: 1,
+  firstSeen: '2026-12-09T10:00:00Z', lastSeen: '2026-12-10T11:00:00Z', link: LINK,
+  frames: [{file: 'lib/retry.js', function: 'retry', line: 12}], owner: {assignedTo: null},
+  linear: {match: null, possibleMatch: null}, ...over
+});
+const inputOf = (over = {}) => ({org: ORG, entry: entryOf(), window: {from: '2026-12-03T12:00:00Z', to: '2026-12-10T12:00:00Z'}, team: TEAM, notAfter: NOW + 30000, ...over});
+// the composer stands in for issue-report's draftOf: fixed words, the title slot and this issue's link once
+const compose = (entry) => ({kind: 'issue', title: entry.title, body: [`Seen ${entry.count} times.`, `Sentry issue: ${entry.link}`].join('\n')});
+
+const holder = (over = {}) => A.listItem({uuid: A.uuidOf(1), id: 'ENG-1', description: `Sentry issue: [${LINK}](<${LINK}>)`, ...over});
+const linearOf = (over = {}) => (tool, args, n) => {
+  if (tool === 'list_issues' && 'query' in args) return over.search ? over.search(args, n) : A.listIssuesAnswer([]);
+  if (tool === 'list_issues') return over.readBack ? over.readBack(args, n) : A.listIssuesAnswer([]);
+  if (tool === 'save_issue') return over.save ? over.save(args, n) : A.saveIssueAnswer({uuid: MADE, id: 'ENG-7', teamId: TEAM, url: URL_FULL});
+  throw new Error(`no ${tool} call is expected`);
+};
+const noSentry = () => { throw new Error('no Sentry call is expected'); };
+
+// one setup: the stand-in, the fake store and the tool, with the clock, store failures and the composer injectable
+function setupOn({kind, linear = {}, clock = () => NOW, fail, openStore, scopes = makeScopes(), composer = compose} = {}) {
+  const s = makeStandIn({linear: linearOf(linear), sentry: noSentry, clock});
+  const st = makeStore(kind, {clock, fail});
+  const lastHop = (ctx, {notAfter}) => makeLastHop({...partsOf(ctx, {notAfter, clock}), plain: (x) => x});
+  const createIssue = makeCreateIssue({
+    openStore: openStore || (async () => st.store), errors: st.errors, compose: composer, lastHop, clock, scopes
+  });
+  const run = (input = inputOf()) => createIssue(input, s.ctxOf('ch-access-linear'));
+  const linearCalls = () => s.calls.filter((c) => c.remote === 'linear');
+  return {s, st, run, linearCalls, saves: () => s.writes()};
+}
+
+// each row runs on the fake store and on lib/store.js in a temporary directory; a fault row (the fake's fail) runs on
+// the fake only
+test.after(removeAll);
+const both = (name, fn) => { for (const kind of KINDS) test(`${name} [${kind} store]`, () => fn((o = {}) => setupOn({...o, kind}))); };
+const fakeOnly = (name, fn) => test(`${name} [fake store: fault injection]`, fn);
+const setup = (o = {}) => setupOn({...o, kind: 'fake'});
+const refused = (why) => ({written: false, why, detail: typeof DETAIL[why] === 'string' ? DETAIL[why] : DETAIL[why].create});
+const capped = (cap) => ({written: false, why: 'cap', cap, detail: DETAIL.cap[cap]});
+
+both('a create sends the composed text byte for byte, records it made, and answers Linear\'s ids', async (setup) => {
+  const t = setup();
+  const r = await t.run();
+  assert.deepStrictEqual(r, {written: true, kind: 'create', linearId: MADE, identifier: 'ENG-7', url: URL_FULL, teamId: TEAM});
+  const saves = t.saves();
+  assert.strictEqual(saves.length, 1);
+  const composed = [entryOf().title, `Seen 3 times.`, `Sentry issue: ${LINK}`];
+  assert.strictEqual(`${saves[0].args.title}\n${saves[0].args.description}`, composed.join('\n'));
+  assert.deepStrictEqual(saves[0].args, {team: TEAM, title: composed[0], description: composed.slice(1).join('\n')});
+  assert.deepStrictEqual(t.st.made.get(KEY), {key: KEY, kind: 'create', linearId: MADE, teamId: TEAM, identifier: 'ENG-7', url: URL_CUT, at: NOW});
+  assert.strictEqual(t.st.intents.size, 0);
+  assert.deepStrictEqual(t.st.log.filter((x) => x === 'open' || x.startsWith('closed')), ['open', 'closed:made']);
+  assert.strictEqual(t.s.violations.length, 0);
+});
+
+both('the intent is opened before the save, with its kind and team only', async (setup) => {
+  let seen;
+  const t = setup({linear: {save: () => { seen = [...t.st.intents.values()]; return A.saveIssueAnswer({uuid: MADE, id: 'ENG-7', url: URL_FULL}); }}});
+  await t.run();
+  assert.deepStrictEqual(seen, [{key: KEY, kind: 'create', team: TEAM, issueId: null, startedAt: NOW}]);
+});
+
+both('an entry that may already be filed is refused as input, with no call and no store', async (setup) => {
+  for (const linear of [{match: null, possibleMatch: 'ENG-3'}, {match: {id: 'ENG-3', title: null, state: null, open: true, linkedBySentry: false}, possibleMatch: null}, undefined]) {
+    const t = setup();
+    assert.deepStrictEqual(await t.run(inputOf({entry: entryOf({linear})})), refused('input'));
+    assert.strictEqual(t.s.calls.length, 0);
+    assert.strictEqual(t.st.locks, 0);
+  }
+});
+
+both('input outside what the tool uses is refused as input, with no call', async (setup) => {
+  const bad = [
+    {team: 'ENG'}, {team: undefined}, {org: 'acme.example'}, {org: 'Acme'}, {notAfter: '1'}, {notAfter: NaN}, {notAfter: Infinity},
+    {entry: entryOf({link: `https://other-example.sentry.io/issues/${SHORT}`})}, {entry: entryOf({link: `${LINK}/`})},
+    {entry: entryOf({shortId: 'app-1f'})}, {entry: entryOf({title: 7})}, {entry: entryOf({frames: 'x'})},
+    {entry: entryOf({frames: [{file: 'a.js', function: 3, line: 1}]})}, {entry: entryOf({owner: null})}, {entry: null}
+  ];
+  for (const over of bad) {
+    const t = setup();
+    assert.deepStrictEqual(await t.run(inputOf(over)), refused('input'), JSON.stringify(Object.keys(over)));
+    assert.strictEqual(t.s.calls.length, 0);
+  }
+});
+
+both('with no composer pinned, every create is refused as input, with no call', async (setup) => {
+  const t = setup({composer: null});
+  assert.deepStrictEqual(await t.run(), refused('input'));
+  assert.strictEqual(t.s.calls.length, 0);
+});
+
+both('a slot the last hop refuses is input: no Linear call, no store', async (setup) => {
+  const t = setup();
+  const r = await t.run(inputOf({entry: entryOf({culprit: `see https://${ORG}.sentry.io/issues/APP-2`})}));
+  assert.deepStrictEqual(r, refused('input'));
+  assert.strictEqual(t.linearCalls().length, 0);
+  assert.strictEqual(t.st.locks, 0);
+});
+
+both('the dup search: an open holder of the link is dup, a closed one notOpen, two it can\'t tell apart unclear; a completed one seen again creates', async (setup) => {
+  const same = '2026-12-01T00:00:00.000Z';
+  for (const [holders, why] of [
+    [[holder({statusType: 'backlog'})], 'dup'],
+    [[holder({statusType: 'canceled', canceledAt: '2026-12-09T00:00:00.000Z'})], 'notOpen'],
+    [[holder({statusType: 'completed', completedAt: '2026-12-10T11:30:00.000Z'})], 'notOpen'], // closed after Sentry last saw it
+    [[holder({statusType: 'backlog', createdAt: same}), holder({uuid: A.uuidOf(2), id: 'ENG-2', statusType: 'backlog', createdAt: same})], 'unclear']
+  ]) {
+    const t = setup({linear: {search: () => A.listIssuesAnswer(holders)}});
+    assert.deepStrictEqual(await t.run(), refused(why));
+    assert.strictEqual(t.saves().length, 0);
+    assert.strictEqual(t.st.locks, 0);
+  }
+  const t = setup({linear: {search: () => A.listIssuesAnswer([holder({statusType: 'completed', completedAt: '2026-12-09T00:00:00.000Z'})])}});
+  assert.strictEqual((await t.run()).written, true);
+});
+
+both('a dup search that can\'t be read to its end is unread: nothing sent, no store', async (setup) => {
+  const pages = [
+    () => ({content: [{type: 'text', text: JSON.stringify({issues: [], hasNextPage: true})}]}),
+    () => ({isError: true, content: [{type: 'text', text: 'no'}]}),
+    () => new Error('transport'),
+    () => A.text({issues: []})
+  ];
+  for (const search of pages) {
+    const t = setup({linear: {search}});
+    assert.deepStrictEqual(await t.run(), refused('unread'));
+    assert.strictEqual(t.saves().length, 0);
+    assert.strictEqual(t.st.locks, 0);
+  }
+});
+
+both('a made-record or an open intent for the key is dup, before any count', async (setup) => {
+  for (const prep of [
+    (st) => st.made.set(KEY, {key: KEY, kind: 'create', linearId: A.uuidOf(2), teamId: TEAM, identifier: 'ENG-2', url: null, at: NOW - 1000}),
+    (st) => st.intents.set(KEY, {key: KEY, kind: 'create', team: TEAM, issueId: null, startedAt: NOW - 1000})
+  ]) {
+    const t = setup();
+    prep(t.st);
+    assert.deepStrictEqual(await t.run(), refused('dup'));
+    assert.strictEqual(t.saves().length, 0);
+    assert.ok(!t.st.log.includes('open'));
+  }
+});
+
+both('a made create is dup unless the search sees that very issue closed and seen again; a made comment is not dup', async (setup) => {
+  const made = (kind, uuid) => (st) => st.made.set(KEY, {key: KEY, kind, linearId: uuid, teamId: TEAM, identifier: 'ENG-1', url: null, at: NOW - 30 * 3600 * 1000});
+  const again = (uuid) => () => A.listIssuesAnswer([holder({uuid, statusType: 'completed', completedAt: '2026-12-09T00:00:00.000Z'})]);
+  for (const [prep, search, written] of [
+    [made('comment', A.uuidOf(1)), undefined, true], // the search finds no holder; the comment's record doesn't block a create
+    [made('create', A.uuidOf(1)), undefined, false], // the search has not caught up with the issue made
+    [made('create', A.uuidOf(1)), again(A.uuidOf(1)), true], // the issue made is closed and seen again
+    [made('create', A.uuidOf(1).toUpperCase()), again(A.uuidOf(1)), true],
+    [made('create', A.uuidOf(2)), again(A.uuidOf(1)), false] // another issue is seen again: the one made may not be listed yet
+  ]) {
+    const t = setup({linear: search ? {search} : {}});
+    prep(t.st);
+    const out = await t.run();
+    if (written) assert.strictEqual(out.written, true, JSON.stringify(out));
+    else assert.deepStrictEqual(out, refused('dup'));
+  }
+});
+
+const linked = (n) => A.listItem({uuid: A.uuidOf(100 + n), id: `ENG-${100 + n}`, description: `Sentry issue: https://${ORG}.sentry.io/issues/APP-${n}`, createdAt: '2026-12-10T11:00:00.000Z'});
+const madeCreate = (st, n) => st.made.set(`${ORG}/APP-${n}`, {key: `${ORG}/APP-${n}`, kind: 'create', linearId: A.uuidOf(100 + n), teamId: TEAM, identifier: null, url: null, at: NOW - 1000});
+
+both('the cap: 20 creates by the union of the store and the read-back, plus open intents', async (setup) => {
+  // 19 in the read-back, 10 of them also in the store: 19, one under the cap
+  let t = setup({linear: {readBack: () => A.listIssuesAnswer(Array.from({length: 19}, (_, i) => linked(i)))}});
+  for (let i = 0; i < 10; i++) madeCreate(t.st, i);
+  assert.strictEqual((await t.run()).written, true);
+  // the same 19 and one open create intent for another key: 20
+  t = setup({linear: {readBack: () => A.listIssuesAnswer(Array.from({length: 19}, (_, i) => linked(i)))}});
+  t.st.intents.set(`${ORG}/APP-99`, {key: `${ORG}/APP-99`, kind: 'create', team: TEAM, issueId: null, startedAt: NOW - 1000});
+  assert.deepStrictEqual(await t.run(), capped('creates'));
+  assert.strictEqual(t.saves().length, 0);
+  // 20 in the store only
+  t = setup();
+  for (let i = 0; i < 20; i++) madeCreate(t.st, i);
+  assert.deepStrictEqual(await t.run(), capped('creates'));
+  // 20 in the store, and a later comment made under one of their keys: the store keeps both, so still 20
+  t = setup();
+  for (let i = 0; i < 20; i++) madeCreate(t.st, i);
+  t.st.made.set(`${ORG}/APP-0`, {key: `${ORG}/APP-0`, kind: 'comment', linearId: A.uuidOf(100), teamId: TEAM, identifier: null, url: null, at: NOW - 500});
+  assert.deepStrictEqual(await t.run(), capped('creates'));
+});
+
+both('a read-back that can\'t be read is cap readBack; one past its 4 pages is cap tooMany', async (setup) => {
+  for (const readBack of [
+    () => A.text({issues: []}),
+    () => ({isError: true, content: [{type: 'text', text: 'no'}]}),
+    () => ({content: [{type: 'text', text: JSON.stringify({issues: [], hasNextPage: true})}]})
+  ]) {
+    const t = setup({linear: {readBack}});
+    assert.deepStrictEqual(await t.run(), capped('readBack'));
+    assert.strictEqual(t.saves().length, 0);
+  }
+  const t = setup({linear: {readBack: (args, n) => A.listIssuesAnswer([], {cursor: `c${n}`})}});
+  assert.deepStrictEqual(await t.run(), capped('tooMany'));
+  assert.strictEqual(t.saves().length, 0);
+});
+
+both('past notAfter before the save is late: nothing sent, the intent closed as not made', async (setup) => {
+  let now = NOW;
+  const clock = () => now;
+  // the clock passes the cutoff during the read-back (after the last hop, before the lock)
+  const t = setup({clock, linear: {readBack: () => { now = NOW + 31000; return A.listIssuesAnswer([]); }}});
+  assert.deepStrictEqual(await t.run(), refused('late'));
+  assert.strictEqual(t.saves().length, 0);
+  assert.strictEqual(t.st.intents.size, 0);
+});
+
+both('a key that can\'t write (403) is scope; later creates answer scope with no call and no store', async (setup) => {
+  const scopes = makeScopes();
+  const forbid = () => ({isError: true, content: [{type: 'text', text: JSON.stringify({status: 403})}]});
+  const t = setup({scopes, linear: {save: forbid}});
+  assert.deepStrictEqual(await t.run(), refused('scope'));
+  assert.ok(t.st.log.includes('closed:{"refused":"scope"}'));
+  const again = setup({scopes});
+  assert.deepStrictEqual(await again.run(), refused('scope'));
+  assert.strictEqual(again.s.calls.length, 0);
+  assert.strictEqual(again.st.locks, 0);
+  // another runtime start (a new memory) tries again
+  assert.strictEqual((await setup().run()).written, true);
+});
+
+both('a 429 is rate; any other refusal, no answer or an unreadable one is unknown, the intent left open', async (setup) => {
+  const t = setup({linear: {save: () => ({isError: true, content: [{type: 'text', text: JSON.stringify({status: 429})}]})}});
+  assert.deepStrictEqual(await t.run(), refused('rate'));
+  assert.strictEqual(t.st.intents.size, 0);
+  for (const save of [
+    () => ({isError: true, content: [{type: 'text', text: JSON.stringify({status: 500})}]}),
+    () => ({isError: true, content: [{type: 'text', text: '403'}]}),
+    () => new Error('transport'),
+    () => ({content: [{type: 'text', text: 'not json'}]}),
+    () => A.saveIssueAnswer({uuid: 'ENG-7'}),
+    () => A.saveIssueAnswer({uuid: undefined})
+  ]) {
+    const u = setup({linear: {save}});
+    assert.deepStrictEqual(await u.run(), refused('unknown'));
+    assert.deepStrictEqual([...u.st.intents.keys()], [KEY]);
+    assert.strictEqual(u.st.made.size, 0);
+  }
+});
+
+both('a create answered in another team is team: its own id and url beside the fixed detail, its made-record written with no team (it counts for every team)', async (setup) => {
+  const other = A.uuidOf(55);
+  for (const [teamId, want] of [[other, other], [undefined, null], ['ENG', null]]) {
+    const t = setup({linear: {save: () => A.saveIssueAnswer({uuid: MADE, id: 'ENG-7', teamId, url: URL_FULL})}});
+    const r = await t.run();
+    assert.deepStrictEqual(r, {written: false, why: 'team', detail: DETAIL.team.create, linearId: MADE, identifier: 'ENG-7', url: URL_FULL, teamId: want});
+    assert.deepStrictEqual(t.st.made.get(KEY), {key: KEY, kind: 'create', linearId: MADE, teamId: null, identifier: 'ENG-7', url: URL_CUT, at: NOW});
+  }
+});
+
+both('Linear\'s team id in another letter case is the same team: answered and recorded as the input\'s', async (setup) => {
+  const t = setup({linear: {save: () => A.saveIssueAnswer({uuid: MADE, id: 'ENG-7', teamId: TEAM.toUpperCase(), url: URL_FULL})}});
+  const out = await t.run();
+  assert.strictEqual(out.written, true, JSON.stringify(out));
+  assert.strictEqual(out.teamId, TEAM);
+  assert.strictEqual(t.st.made.get(KEY).teamId, TEAM);
+});
+
+both('a url or readable id outside its shape is answered null; the store gets what Linear gave', async (setup) => {
+  const t = setup({linear: {save: () => A.saveIssueAnswer({uuid: MADE, id: 'eng 7', teamId: TEAM, url: 'https://linear.app.invalid/x/issue/ENG-7'})}});
+  const r = await t.run();
+  assert.deepStrictEqual(r, {written: true, kind: 'create', linearId: MADE, identifier: null, url: null, teamId: TEAM});
+  assert.strictEqual(t.st.made.get(KEY).url, null);
+});
+
+both('a url that names another readable id than the answer\'s is answered null, and recorded null', async (setup) => {
+  const t = setup({linear: {save: () => A.saveIssueAnswer({uuid: MADE, id: 'ENG-7', teamId: TEAM, url: 'https://linear.app/acme-example/issue/ENG-8/typeerror-boom-in-retry'})}});
+  assert.deepStrictEqual(await t.run(), {written: true, kind: 'create', linearId: MADE, identifier: 'ENG-7', url: null, teamId: TEAM});
+  assert.deepStrictEqual([t.st.made.get(KEY).identifier, t.st.made.get(KEY).url], ['ENG-7', null]);
+});
+
+fakeOnly('a store that can\'t be opened or read is store, busy is busy: no save either way', async () => {
+  for (const [opts, why] of [
+    [{openStore: async () => { throw new StoreError('x'); }}, 'store'],
+    [{fail: {withLock: new StoreError('x')}}, 'store'],
+    [{fail: {withLock: new LockBusy('x')}}, 'busy'],
+    [{fail: {open: new StoreError('x')}}, 'store']
+  ]) {
+    const t = setup(opts);
+    assert.deepStrictEqual(await t.run(), refused(why));
+    assert.strictEqual(t.saves().length, 0);
+  }
+});
+
+fakeOnly('a close that fails after Linear answered still answers as Linear did; the intent stays open', async () => {
+  for (const err of [new StoreError('x'), new LockBusy('x')]) {
+    const t = setup({fail: {close: err}});
+    assert.deepStrictEqual(await t.run(), {written: true, kind: 'create', linearId: MADE, identifier: 'ENG-7', url: URL_FULL, teamId: TEAM});
+    assert.deepStrictEqual([...t.st.intents.keys()], [KEY]);
+  }
+  const t = setup({fail: {close: new StoreError('x')}, linear: {save: () => A.saveIssueAnswer({uuid: MADE, id: 'ENG-7', teamId: A.uuidOf(55), url: URL_FULL})}});
+  assert.strictEqual((await t.run()).why, 'team');
+});
+
+both('the composer gets the entry and the run as draftOf takes it: {org, window}, no showNames, so only logins pass', async (setup) => {
+  const seen = [];
+  const t = setup({composer: (entry, run) => { seen.push([entry, run]); return compose(entry); }});
+  await t.run();
+  assert.strictEqual(seen.length, 1);
+  assert.deepStrictEqual(seen[0][1], {org: ORG, window: inputOf().window});
+  assert.deepStrictEqual(seen[0][0], inputOf().entry);
+});

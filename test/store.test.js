@@ -162,7 +162,7 @@ test('answers are copies: changing one changes nothing stored', async () => {
   await st.withLock((tx) => assert.strictEqual(tx.made(K1).teamId, TEAM));
 });
 
-test('a key with a made create and then a made comment keeps both: made(key) is the latest, the create still counts', async () => {
+test('a key with a made create and then a made comment keeps both: made(key) is the latest, madeCreate(key) the create, the create still counts', async () => {
   const dir = tmpDir();
   const c = clockAt();
   const st = await storeWith(dir, c, [
@@ -171,6 +171,8 @@ test('a key with a made create and then a made comment keeps both: made(key) is 
   ]);
   await st.withLock((tx) => {
     assert.strictEqual(tx.made(K1).kind, 'comment');
+    assert.strictEqual(tx.madeCreate(K1).kind, 'create');
+    assert.strictEqual(tx.madeCreate(K2), null);
     assert.deepStrictEqual(tx.creates(TEAM, 0).uuids, [ISSUE]);
     assert.strictEqual(tx.comments(TEAM, 0), 1);
     assert.deepStrictEqual(tx.madeSince(0).map((m) => m.kind), ['create', 'comment']);
@@ -433,6 +435,24 @@ test('ageMs is the time since the store\'s first record, kept when that record i
   c.t += 50 * H;
   await st.withLock((tx) => tx.open(K2, {kind: 'create', team: TEAM, issueId: null}));
   assert.strictEqual(await st.withLock(() => st.ageMs()), 50 * H + 1000);
+});
+
+test('begin records the store\'s first time once; a store that has one is not written; a store made again starts again', async () => {
+  const dir = tmpDir();
+  const c = clockAt();
+  const st = await S.openStore(dir, {clock: c.clock});
+  await st.withLock(async (tx) => {
+    assert.strictEqual(st.ageMs(), null);
+    await tx.begin();
+    assert.strictEqual(st.ageMs(), 0);
+  });
+  assert.strictEqual(onDisk(dir).first, T0);
+  const text = fs.readFileSync(fileOf(dir), 'utf8');
+  c.t += H;
+  await st.withLock(async (tx) => { await tx.begin(); assert.strictEqual(st.ageMs(), H); });
+  assert.strictEqual(fs.readFileSync(fileOf(dir), 'utf8'), text);
+  fs.unlinkSync(fileOf(dir)); // the store removed: its age starts again at the next begin
+  await st.withLock(async (tx) => { assert.strictEqual(st.ageMs(), null); await tx.begin(); assert.strictEqual(st.ageMs(), 0); });
 });
 
 test('ageMs is read only inside withLock, like every read that decides a write; outside it is StoreError', async () => {

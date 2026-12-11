@@ -54,7 +54,9 @@
           "get_team",
           "list_issues",
           "get_issue",
-          "list_comments"
+          "list_comments",
+          "save_issue",
+          "save_comment"
         ]
       }
     ]
