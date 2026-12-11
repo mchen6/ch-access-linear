@@ -71,8 +71,10 @@ test('open is on disk when it resolves: a temporary file, fsynced, renamed over 
   const io = {
     ...fsp,
     open: async (p, flags, mode) => {
-      const fh = await fsp.open(p, flags, mode);
       const name = path.basename(p) === path.basename(dir) || p === dir ? 'dir' : path.basename(p).replace(/\.[0-9a-f]{32}\.tmp$/, '.TMP');
+      // the row walks the store's non-Windows path; on a Windows host the kernel can't fsync a directory, so there
+      // the directory's handle is a stand-in that records the same steps
+      const fh = name === 'dir' && process.platform === 'win32' ? {sync: async () => {}, close: async () => {}} : await fsp.open(p, flags, mode);
       if (/store\.lock/.test(name)) return fh;
       log.push(`open ${name}`);
       return new Proxy(fh, {get: (t, k) => {
