@@ -158,6 +158,16 @@ both('comments that can\'t be read to their end are unread, with the comment\'s 
   }
 });
 
+both('the 50 comments are a team\'s in any letter case of its id, the caller\'s or the store\'s', async (setup) => {
+  const UP = TEAM.toUpperCase();
+  for (const [stored, caller] of [[TEAM, UP], [UP, TEAM]]) {
+    const t = setup();
+    for (let i = 0; i < 50; i++) t.st.made.set(`${ORG}/APP-${i}`, {key: `${ORG}/APP-${i}`, kind: 'comment', linearId: A.uuidOf(200 + i), teamId: stored, identifier: null, url: null, at: NOW - H});
+    assert.deepStrictEqual(await t.run(inputOf({team: caller})), capped('comments'), `${stored} then ${caller}`);
+    assert.strictEqual(t.saves().length, 0);
+  }
+});
+
 both('a store younger than 24 h, or with no record, is cap storeYoung', async (setup) => {
   for (const ageMs of [null, 24 * H - 1]) {
     const t = setup({ageMs});
@@ -205,6 +215,11 @@ both('Linear\'s team id in another letter case is the same team: answered and re
   const t = setup({linear: {get: () => A.getIssueAnswer({uuid: ISSUE, id: 'ENG-1', description: desc, url: ISSUE_URL, teamId: TEAM.toUpperCase()})}});
   assert.deepStrictEqual(await t.run(), WRITTEN);
   assert.strictEqual(t.st.made.get(KEY).teamId, TEAM);
+});
+
+both('the answer\'s team id is lower-case, whatever the caller\'s letter case', async (setup) => {
+  const t = setup();
+  assert.deepStrictEqual(await t.run(inputOf({team: TEAM.toUpperCase()})), WRITTEN);
 });
 
 both('a key that can\'t comment (403) is scope; later comments answer scope with no call; creates are not remembered', async (setup) => {

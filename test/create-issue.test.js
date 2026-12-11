@@ -284,6 +284,15 @@ both('Linear\'s team id in another letter case is the same team: answered and re
   assert.strictEqual(t.st.made.get(KEY).teamId, TEAM);
 });
 
+both('every team id the answer gives is lower-case: Linear\'s, in the team or another, and the caller\'s', async (setup) => {
+  const OTHER_UP = A.uuidOf(98).toUpperCase();
+  for (const [caller, linear, want] of [[TEAM, TEAM.toUpperCase(), TEAM], [TEAM.toUpperCase(), TEAM, TEAM], [TEAM, OTHER_UP, OTHER_UP.toLowerCase()]]) {
+    const t = setup({linear: {save: () => A.saveIssueAnswer({uuid: MADE, id: 'ENG-7', teamId: linear, url: URL_FULL})}});
+    const out = await t.run(inputOf({team: caller}));
+    assert.strictEqual(out.teamId, want, `${caller} / ${linear}: ${JSON.stringify(out)}`);
+  }
+});
+
 both('a url or readable id outside its shape is answered null; the store gets what Linear gave', async (setup) => {
   const t = setup({linear: {save: () => A.saveIssueAnswer({uuid: MADE, id: 'eng 7', teamId: TEAM, url: 'https://linear.app.invalid/x/issue/ENG-7'})}});
   const r = await t.run();

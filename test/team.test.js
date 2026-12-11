@@ -22,6 +22,10 @@ test('the exact key and an ASCII case change resolve to the uuid', async () => {
   assert.deepStrictEqual((await run('ENG', team({key: 'eng'}))).r, {ok: true, team: TEAM});
 });
 
+test('Linear\'s uuid in any letter case resolves lower-case: one spelling of the team for every write and count', async () => {
+  assert.deepStrictEqual((await run('ENG', team({id: TEAM.toUpperCase()}))).r, {ok: true, team: TEAM});
+});
+
 test('a setting not of a key\'s shape is refused with no call', async () => {
   for (const setting of ['', 'Eng Team', 'ENG-1', 'C'.repeat(17), 'ENGK', 'ENGİ', null, 42]) {
     const {r, calls} = await run(setting, team());

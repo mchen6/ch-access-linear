@@ -455,6 +455,25 @@ test('begin records the store\'s first time once; a store that has one is not wr
   await st.withLock(async (tx) => { assert.strictEqual(st.ageMs(), null); await tx.begin(); assert.strictEqual(st.ageMs(), 0); });
 });
 
+test('a team id is one team in any letter case: recorded lower-case, and counted for every spelling of it', async () => {
+  const dir = tmpDir();
+  const c = clockAt();
+  const UP = TEAM.toUpperCase();
+  const st = await storeWith(dir, c, [
+    [K1, {kind: 'comment', team: UP, issueId: ISSUE}, madeOf(ISSUE, {teamId: UP})],
+    [K2, {kind: 'create', team: UP, issueId: null}, madeOf('00000000-0000-4000-8000-0000000000d2', {teamId: TEAM})],
+    [K3, {kind: 'comment', team: UP, issueId: ISSUE}]
+  ]);
+  assert.deepStrictEqual(onDisk(dir).made.map((m) => m.teamId), [TEAM, TEAM]);
+  assert.deepStrictEqual(onDisk(dir).intents.map((i) => i.team), [TEAM]);
+  await st.withLock((tx) => {
+    for (const t of [TEAM, UP]) {
+      assert.strictEqual(tx.comments(t, 0), 2, t);
+      assert.deepStrictEqual(tx.creates(t, 0), {uuids: ['00000000-0000-4000-8000-0000000000d2'], openIntents: 0}, t);
+    }
+  });
+});
+
 test('ageMs is read only inside withLock, like every read that decides a write; outside it is StoreError', async () => {
   const dir = tmpDir();
   const c = clockAt();
