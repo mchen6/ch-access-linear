@@ -422,6 +422,304 @@
         ],
         "additionalProperties": false
       }
+    },
+    "createIssue": {
+      "input": {
+        "type": "object",
+        "properties": {
+          "org": {
+            "title": "the Sentry organization's slug",
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,49}$"
+          },
+          "entry": {
+            "$ref": "#/$defs/entry"
+          },
+          "window": {
+            "title": "the window the entry's counts cover",
+            "type": "object",
+            "properties": {
+              "from": {
+                "$ref": "#/$defs/time"
+              },
+              "to": {
+                "$ref": "#/$defs/time"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          },
+          "team": {
+            "title": "the team's id, from the team action",
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "notAfter": {
+            "title": "a time in ms after which no write is started",
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "org",
+          "entry",
+          "window",
+          "team",
+          "notAfter"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "written": {
+            "title": "whether Linear made the write",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "create",
+              "comment"
+            ]
+          },
+          "linearId": {
+            "title": "the issue's id",
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "identifier": {
+            "title": "the issue's readable id",
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Z][A-Z0-9]{0,9}-[0-9]{1,9}$"
+          },
+          "url": {
+            "title": "the issue's link",
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512
+          },
+          "teamId": {
+            "title": "the issue's team id",
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "why": {
+            "title": "why it wasn't written",
+            "enum": [
+              "input",
+              "late",
+              "dup",
+              "unread",
+              "unclear",
+              "notOpen",
+              "team",
+              "cap",
+              "store",
+              "busy",
+              "scope",
+              "rate",
+              "unknown"
+            ]
+          },
+          "cap": {
+            "title": "which limit was reached",
+            "enum": [
+              "creates",
+              "readBack",
+              "tooMany",
+              "comments",
+              "storeYoung",
+              "oneADay"
+            ]
+          },
+          "detail": {
+            "title": "the reason, in words",
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "written"
+        ],
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "identifier": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "identifier"
+          ]
+        },
+        "then": {
+          "properties": {
+            "url": {
+              "type": "null"
+            }
+          }
+        }
+      }
+    },
+    "addComment": {
+      "input": {
+        "type": "object",
+        "properties": {
+          "org": {
+            "title": "the Sentry organization's slug",
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,49}$"
+          },
+          "entry": {
+            "$ref": "#/$defs/entry"
+          },
+          "window": {
+            "title": "the window the entry's counts cover",
+            "type": "object",
+            "properties": {
+              "from": {
+                "$ref": "#/$defs/time"
+              },
+              "to": {
+                "$ref": "#/$defs/time"
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          },
+          "team": {
+            "title": "the team's id, from the team action",
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "notAfter": {
+            "title": "a time in ms after which no write is started",
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "org",
+          "entry",
+          "window",
+          "team",
+          "notAfter"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "written": {
+            "title": "whether Linear made the write",
+            "type": "boolean"
+          },
+          "kind": {
+            "enum": [
+              "create",
+              "comment"
+            ]
+          },
+          "linearId": {
+            "title": "the issue's id",
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "identifier": {
+            "title": "the issue's readable id",
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Z][A-Z0-9]{0,9}-[0-9]{1,9}$"
+          },
+          "url": {
+            "title": "the issue's link",
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512
+          },
+          "teamId": {
+            "title": "the issue's team id",
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "why": {
+            "title": "why it wasn't written",
+            "enum": [
+              "input",
+              "late",
+              "dup",
+              "unread",
+              "unclear",
+              "notOpen",
+              "team",
+              "cap",
+              "store",
+              "busy",
+              "scope",
+              "rate",
+              "unknown"
+            ]
+          },
+          "cap": {
+            "title": "which limit was reached",
+            "enum": [
+              "creates",
+              "readBack",
+              "tooMany",
+              "comments",
+              "storeYoung",
+              "oneADay"
+            ]
+          },
+          "detail": {
+            "title": "the reason, in words",
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "written"
+        ],
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "identifier": {
+              "type": "null"
+            }
+          },
+          "required": [
+            "identifier"
+          ]
+        },
+        "then": {
+          "properties": {
+            "url": {
+              "type": "null"
+            }
+          }
+        }
+      }
     }
   },
   "fault": {
@@ -487,6 +785,36 @@
         }
       },
       "comments": {
+        "fault": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "title": "specific error reason",
+              "type": "string"
+            },
+            "info": {
+              "title": "detailed error info",
+              "type": "string"
+            }
+          }
+        }
+      },
+      "createIssue": {
+        "fault": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "title": "specific error reason",
+              "type": "string"
+            },
+            "info": {
+              "title": "detailed error info",
+              "type": "string"
+            }
+          }
+        }
+      },
+      "addComment": {
         "fault": {
           "type": "object",
           "properties": {

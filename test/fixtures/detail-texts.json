@@ -1,0 +1,31 @@
+{
+  "input": "it didn't pass the check made before every write",
+  "late": "the run reached its time limit",
+  "dup": "it was already written, or another run has it under way",
+  "unread": {
+    "create": "Linear's issues couldn't be read to check it isn't already there",
+    "comment": "Linear's comments on that issue couldn't be read to check pack 2 hasn't already commented in the last day"
+  },
+  "unclear": "more than one Linear issue links to this Sentry issue, or Linear's times for them couldn't be read",
+  "notOpen": "its Linear issue is no longer open",
+  "store": "pack 2 couldn't record the write on this machine, so it didn't send it",
+  "busy": "another pack 2 run on this machine was writing",
+  "scope": "This Linear key can't create issues or comments, so this issue and the rest of the run are drafts.",
+  "rate": "Linear's rate limit was reached, so nothing more was written in this run; the rest are drafts.",
+  "unknown": {
+    "create": "Linear didn't confirm this issue, so it may have been made. Check the team before adding it by hand.",
+    "comment": "Linear didn't confirm this comment, so it may have been made. Check the team before adding it by hand."
+  },
+  "team": {
+    "create": "Linear put the new issue in a team other than the one in your settings. Nothing more was written in this run; the rest are drafts.",
+    "comment": "its Linear issue is no longer in the team in your settings"
+  },
+  "cap": {
+    "creates": "Pack 2 has reached its limit on new issues in this team (at most 20 for each Sentry organization in any 24 hours), so the rest of the new issues are drafts.",
+    "readBack": "Pack 2 couldn't read this team's recent issues to check its limit, so the rest of the new issues are drafts.",
+    "tooMany": "This team created more than 1,000 issues in the last day, more than pack 2 can check against its limit, so pack 2 only drafts new issues while that lasts.",
+    "comments": "Pack 2 has reached its limit on comments in this team from this machine (at most 50 in any 24 hours), so the rest of the comments are drafts.",
+    "storeYoung": "Comments are drafts: pack 2 started keeping its records on this machine less than 24 hours ago, so it can't yet count its comments in this team against its limit.",
+    "oneADay": "pack 2 already commented on this Linear issue in the last day"
+  }
+}

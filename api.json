@@ -2,7 +2,7 @@
   "device": {
     "friendlyName": "ch-access-linear",
     "manufacturer": "ch-packs",
-    "modelDescription": "Access module of the ch-packs family: reads Linear issues and comments the key can see, through Linear's MCP server, declared as the remote 'linear'. The runtime sends the key to Linear. In a worker, which is how ch-local always runs modules, this module's code is not given it.",
+    "modelDescription": "Access module of the ch-packs family: reads Linear issues and comments the key can see, and creates issues and adds comments only in the team the linearTeam setting names, through Linear's MCP server, declared as the remote 'linear'. It never updates or closes an issue. The runtime sends the key to Linear. In a worker, which is how ch-local always runs modules, this module's code is not given it.",
     "serviceList": {
       "urn:ch-packs:serviceID:linearService": {
         "actionList": [
@@ -69,6 +69,32 @@
             },
             "fault": {
               "schema": "/fault/linearService/comments/fault"
+            }
+          },
+          {
+            "name": "createIssue",
+            "description": "Creates one Linear issue in the team for one Sentry issue, in the step's own words, or says why not. It checks the text first, searches Linear for an issue that already links to it, and creates at most 20 issues a team for each Sentry organization in any 24 hours.",
+            "input": {
+              "schema": "/linearService/createIssue/input"
+            },
+            "output": {
+              "schema": "/linearService/createIssue/output"
+            },
+            "fault": {
+              "schema": "/fault/linearService/createIssue/fault"
+            }
+          },
+          {
+            "name": "addComment",
+            "description": "Adds one comment to the open Linear issue that links to a Sentry issue, or says why not. It finds that issue itself, and adds at most one comment an issue in any 23 hours and, from each machine, 50 a team in any 24 hours.",
+            "input": {
+              "schema": "/linearService/addComment/input"
+            },
+            "output": {
+              "schema": "/linearService/addComment/output"
+            },
+            "fault": {
+              "schema": "/fault/linearService/addComment/fault"
             }
           }
         ]
