@@ -293,6 +293,22 @@ both('the cap counts this Sentry organization\'s creates only, not another organ
   assert.strictEqual(t.saves().length, 0);
 });
 
+// the organization a run names is the one its creates are counted for: the store takes every organization the run
+// may name, and only those
+both('the store counts creates for exactly the organizations a run may name', async (setup) => {
+  const t = setup();
+  const {usedOf} = require('../lib/write-common');
+  const orgs = ['a', 'a'.repeat(50), 'a'.repeat(51), 'acme_example', 'acme-example', '0rg', '-acme', '_acme', 'Acme', 'acme/x', 'acme.example', ''];
+  await t.st.store.withLock(async (tx) => {
+    for (const org of orgs) {
+      const named = usedOf(inputOf({org, entry: entryOf({link: `https://${org}.sentry.io/issues/${SHORT}`})})) != null;
+      let counted = true;
+      try { tx.creates(TEAM, 0, org); } catch (e) { if (!(e instanceof t.st.errors.StoreError)) throw e; counted = false; }
+      assert.strictEqual(counted, named, org);
+    }
+  });
+});
+
 both('a read-back that can\'t be read is cap readBack; one past its 4 pages is cap tooMany', async (setup) => {
   for (const readBack of [
     () => A.text({issues: []}),
@@ -396,11 +412,14 @@ fakeOnly('a store that can\'t be opened or read is store, busy is busy: no save 
     [{openStore: async () => { throw new StoreError('x'); }}, 'store'],
     [{fail: {withLock: new StoreError('x')}}, 'store'],
     [{fail: {withLock: new LockBusy('x')}}, 'busy'],
-    [{fail: {open: new StoreError('x')}}, 'store']
+    [{fail: {open: new StoreError('x')}}, 'store'],
+    // the count of this organization's creates refused: no intent is opened
+    [{fail: {creates: new StoreError('x')}}, 'store']
   ]) {
     const t = setup(opts);
     assert.deepStrictEqual(await t.run(), refused(why));
     assert.strictEqual(t.saves().length, 0);
+    assert.strictEqual(t.st.intents.size, 0);
   }
 });
 

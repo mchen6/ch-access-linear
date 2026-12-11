@@ -1,11 +1,12 @@
 'use strict';
 // An in-memory store with the surface of lib/store.js, for the write tools' tests:
-//   const st = makeFakeStore({clock, fail: {open, close, withLock}, ageMs});  ageMs: what store.ageMs() answers inside withLock   st.store is what openStore resolves to
+//   const st = makeFakeStore({clock, fail: {open, close, withLock, creates}, ageMs});  ageMs: what store.ageMs() answers inside withLock   st.store is what openStore resolves to
 //   st.intents                   the open intents, keyed by key (one at a time per key, as the real store keeps them)
 //   st.made                      every made record, as the real store keeps them (the url cut on close): a key can hold
 //                                a create and later comments, so set() adds one, get(key) is the latest, size counts keys
 //   st.log                       every tx call, by name, in order; st.locks counts withLock calls
-// fail.withLock: an Error class instance to throw instead of running fn (LockBusy, StoreError); fail.open, fail.close:
+// fail.withLock: an Error class instance to throw instead of running fn (LockBusy, StoreError); fail.open, fail.close,
+// fail.creates:
 // an error to throw from that call. StoreError and LockBusy are the fake's own classes; the code under test takes the
 // classes it matches by instanceof from its caller, so the real store's can replace them.
 const {cutUrl} = require('../../lib/linear-link');
@@ -55,10 +56,13 @@ function makeFakeStore({clock, fail = {}, ageMs = null} = {}) {
     madeSince: (ms) => { log.push('madeSince'); return recent().filter((m) => m.at >= ms).map((m) => ({...m})).sort((a, b) => a.at - b.at); },
     creates: (teamId, sinceMs, org) => {
       log.push('creates');
+      if (fail.creates) throw fail.creates;
       // as lib/store.js: only this Sentry organization's creates, and an organization that isn't a slug is refused
-      if (typeof org !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,49}$/.test(org)) throw new StoreError('creates: the organization');
+      if (typeof org !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,49}$/.test(org)) throw new StoreError('store: creates: the organization');
       const ours = (x) => x.key.startsWith(`${org}/`);
-      const uuids = recent().filter((m) => m.kind === 'create' && ours(m) && m.at >= sinceMs && (m.teamId === null || lower(m.teamId) === lower(teamId))).map((m) => m.linearId);
+      // as lib/store.js: in the order made
+      const uuids = recent().filter((m) => m.kind === 'create' && ours(m) && m.at >= sinceMs && (m.teamId === null || lower(m.teamId) === lower(teamId)))
+        .sort((a, b) => a.at - b.at).map((m) => m.linearId);
       const open = live().filter((i) => i.kind === 'create' && ours(i) && lower(i.team) === lower(teamId)).length;
       return {uuids, openIntents: open};
     },
