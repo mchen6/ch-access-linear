@@ -423,6 +423,206 @@
         "additionalProperties": false
       }
     },
+    "pending": {
+      "input": {
+        "type": "object",
+        "properties": {
+          "org": {
+            "title": "the Sentry organization's slug",
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,49}$"
+          },
+          "team": {
+            "title": "the team's id, from the team action",
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          }
+        },
+        "required": [
+          "org",
+          "team"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "openIntents": {
+            "title": "writes started and not known to be finished, oldest first",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "title": "the Sentry issue's key: the organization's slug, then its short id",
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,49}/[A-Z0-9][A-Z0-9_-]{0,49}-[0-9A-Z]{1,12}$"
+                },
+                "kind": {
+                  "enum": [
+                    "create",
+                    "comment"
+                  ]
+                },
+                "team": {
+                  "title": "the team's id",
+                  "type": "string",
+                  "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                },
+                "issueId": {
+                  "title": "the issue's id, for a comment",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                },
+                "startedAt": {
+                  "title": "when the write was started, in ms",
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "key",
+                "kind",
+                "team",
+                "issueId",
+                "startedAt"
+              ],
+              "additionalProperties": false,
+              "if": {
+                "properties": {
+                  "kind": {
+                    "const": "create"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "issueId": {
+                    "type": "null"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "issueId": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "madeSince": {
+            "title": "writes made in the last 24 hours and 10 minutes, oldest first",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "title": "the Sentry issue's key: the organization's slug, then its short id",
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,49}/[A-Z0-9][A-Z0-9_-]{0,49}-[0-9A-Z]{1,12}$"
+                },
+                "kind": {
+                  "enum": [
+                    "create",
+                    "comment"
+                  ]
+                },
+                "linearId": {
+                  "title": "the issue's id",
+                  "type": "string",
+                  "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                },
+                "teamId": {
+                  "title": "the issue's team id, null when Linear's answer gave none",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                },
+                "identifier": {
+                  "title": "the issue's readable id",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[A-Z][A-Z0-9]{0,9}-[0-9]{1,9}$"
+                },
+                "url": {
+                  "title": "the issue's link",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 512
+                },
+                "at": {
+                  "title": "when the write was made, in ms",
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "key",
+                "kind",
+                "linearId",
+                "teamId",
+                "identifier",
+                "url",
+                "at"
+              ],
+              "additionalProperties": false,
+              "if": {
+                "properties": {
+                  "identifier": {
+                    "type": "null"
+                  }
+                },
+                "required": [
+                  "identifier"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "url": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          },
+          "unread": {
+            "title": "why the records couldn't be read",
+            "enum": [
+              "input",
+              "store",
+              "busy"
+            ]
+          }
+        },
+        "oneOf": [
+          {
+            "required": [
+              "openIntents",
+              "madeSince"
+            ]
+          },
+          {
+            "required": [
+              "unread"
+            ]
+          }
+        ],
+        "additionalProperties": false
+      }
+    },
     "createIssue": {
       "input": {
         "type": "object",
@@ -785,6 +985,21 @@
         }
       },
       "comments": {
+        "fault": {
+          "type": "object",
+          "properties": {
+            "reason": {
+              "title": "specific error reason",
+              "type": "string"
+            },
+            "info": {
+              "title": "detailed error info",
+              "type": "string"
+            }
+          }
+        }
+      },
+      "pending": {
         "fault": {
           "type": "object",
           "properties": {

@@ -12,6 +12,8 @@ const {cutUrl} = require('../../lib/linear-link');
 
 class StoreError extends Error {}
 class LockBusy extends Error {}
+// as lib/store.js: a team id is one team in any letter case
+const lower = (s) => String(s).toLowerCase();
 
 // every made record, in the order made; a key's latest is the one made(key) answers
 class MadeLog {
@@ -50,14 +52,14 @@ function makeFakeStore({clock, fail = {}, ageMs = null} = {}) {
     madeSince: (ms) => { log.push('madeSince'); return [...made.values()].filter((m) => m.at >= ms).map((m) => ({...m})).sort((a, b) => a.at - b.at); },
     creates: (teamId, sinceMs) => {
       log.push('creates');
-      const uuids = [...made.values()].filter((m) => m.kind === 'create' && m.at >= sinceMs && (m.teamId === null || m.teamId === teamId)).map((m) => m.linearId);
-      const open = live().filter((i) => i.kind === 'create' && i.team === teamId).length;
+      const uuids = [...made.values()].filter((m) => m.kind === 'create' && m.at >= sinceMs && (m.teamId === null || lower(m.teamId) === lower(teamId))).map((m) => m.linearId);
+      const open = live().filter((i) => i.kind === 'create' && lower(i.team) === lower(teamId)).length;
       return {uuids, openIntents: open};
     },
     comments: (teamId, sinceMs) => {
       log.push('comments');
-      return [...made.values()].filter((m) => m.kind === 'comment' && m.at >= sinceMs && (m.teamId === null || m.teamId === teamId)).length
-        + live().filter((i) => i.kind === 'comment' && i.team === teamId).length;
+      return [...made.values()].filter((m) => m.kind === 'comment' && m.at >= sinceMs && (m.teamId === null || lower(m.teamId) === lower(teamId))).length
+        + live().filter((i) => i.kind === 'comment' && lower(i.team) === lower(teamId)).length;
     },
     lastComment: (issueId) => {
       log.push('lastComment');
@@ -73,7 +75,7 @@ function makeFakeStore({clock, fail = {}, ageMs = null} = {}) {
       const keys = Object.keys(intent).sort().join();
       if (keys !== 'issueId,kind,team') throw new StoreError(`open: the intent's keys are ${keys}`);
       const {kind, team, issueId} = intent;
-      intents.set(key, {key, kind, team, issueId, startedAt: clock()});
+      intents.set(key, {key, kind, team: lower(team), issueId, startedAt: clock()});
     },
     close: async (key, outcome) => {
       log.push('close');
@@ -86,7 +88,7 @@ function makeFakeStore({clock, fail = {}, ageMs = null} = {}) {
       intents.delete(key);
       if (outcome != null && outcome.made != null) {
         const m = outcome.made;
-        made.set(key, {key, kind: i.kind, linearId: m.linearId, teamId: m.teamId === i.team ? m.teamId : null, identifier: m.identifier, url: cutUrl(m.url, m.identifier), at: clock()});
+        made.set(key, {key, kind: i.kind, linearId: m.linearId, teamId: m.teamId !== null && lower(m.teamId) === lower(i.team) ? lower(i.team) : null, identifier: m.identifier, url: cutUrl(m.url, m.identifier), at: clock()});
       }
       log.push(`closed:${outcome != null && outcome.made != null ? 'made' : JSON.stringify(outcome)}`);
     }

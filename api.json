@@ -72,6 +72,19 @@
             }
           },
           {
+            "name": "pending",
+            "description": "The writes earlier calls started or made for one Sentry organization and one Linear team, from this machine's records: those not known to be finished, and those made in the last 24 hours and 10 minutes. It writes nothing.",
+            "input": {
+              "schema": "/linearService/pending/input"
+            },
+            "output": {
+              "schema": "/linearService/pending/output"
+            },
+            "fault": {
+              "schema": "/fault/linearService/pending/fault"
+            }
+          },
+          {
             "name": "createIssue",
             "description": "Creates one Linear issue in the team for one Sentry issue, in the step's own words, or says why not. It checks the text first, searches Linear for an issue that already links to it, and creates at most 20 issues a team for each Sentry organization in any 24 hours.",
             "input": {
