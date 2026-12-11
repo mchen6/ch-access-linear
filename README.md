@@ -1,3 +1,61 @@
 # @countinghouse/ch-access-linear
 
-A countinghouse access module for Linear. Nothing to install yet.
+A countinghouse access module for Linear. It reads Linear issues and comments the key can see, and creates issues and
+adds comments only in the team the linearTeam setting names, through Linear's MCP server. It never updates or closes an
+issue. The runtime sends the key to Linear. In a worker, which is how ch-local always runs modules, this module's code
+is not given it.
+
+It is the Linear side of pack 2, which files Sentry issues into Linear.
+
+## The actions
+
+Each action is `linearService.<name>`:
+
+- `team`: The Linear team named by the linearTeam setting, looked up by its key: its id, or why it couldn't be looked
+  up.
+- `search`: The Linear issues of a team that a search finds, read to the end (at most 1,000): by a Sentry issue's link,
+  or by its short id, one word of its title, or both.
+- `readBack`: The Linear issues of a team created since a time, archived ones included, read to the end (at most 1,000).
+- `getIssue`: One Linear issue, by its id.
+- `comments`: A Linear issue's comments, read to the end (at most 1,000).
+- `pending`: The writes earlier calls started or made for one Sentry organization and one Linear team, from this
+  machine's records: those not known to be finished, and those made in the last 24 hours and 10 minutes. It writes
+  nothing to Linear and changes none of its records.
+- `createIssue`: Creates one Linear issue in the team for one Sentry issue, in the step's own words, or says why not. It
+  checks the text first, searches Linear for an issue that already links to it, and creates at most 20 issues a team for
+  each Sentry organization in any 24 hours.
+- `addComment`: Adds one comment to the open Linear issue that links to a Sentry issue, or says why not. It finds that
+  issue itself, and adds at most one comment an issue in any 23 hours and, from each machine, 50 a team in any 24 hours.
+
+## Settings and key
+
+- `linearTeam`: Your Linear team's key, the letters before its issue numbers (for example ENG). Pack 2 files issues and
+  comments into this team only. Enter your Linear team's key: the letters before its issue numbers (ENG for ENG-123),
+  not the team's name.
+- The key is a Linear API key, given to the runtime as the credential `LINEAR_TOKEN`; the runtime sends it to Linear.
+  When you make the Linear key, choose 'Only select permissions…' and tick Read, 'Create and update issues' and 'Create
+  comments'; under Team access, choose 'Select teams' and select only the team pack 2 should file into. The narrowest
+  Linear key pack 2 can use can also update issues; pack 2 itself only creates issues and adds comments.
+- Adding a Linear key that can write to ch-access-linear turns writes on: pack 2 then creates issues and adds comments
+  in your team by itself (at most 20 new issues a team for each Sentry organization in any 24 hours, one comment an
+  issue every 23 hours). With a read-only key, pack 2 gives drafts.
+
+## Limits on writes
+
+Pack 2 creates at most 20 new issues a team for each Sentry organization in any 24 hours, and adds at most one comment
+an issue every 23 hours (so a daily run comments once a day) and, from each machine, at most 50 comments a team in any
+24 hours. For its first 24 hours of keeping records on a machine, such as a fresh CI runner, it drafts comments instead
+of adding them; new issues are still created.
+
+The records it keeps on this machine, of writes under way and writes made, are in the module's data folder. No read
+uses a record older than 48 hours, and the next write removes it.
+
+## What it calls
+
+Six of Linear's MCP tools: `get_team`, `list_issues`, `get_issue`, `list_comments`, `save_issue` and `save_comment`. Any
+other Linear tool is refused before a call is made. On every write it also calls two other modules, to check the text
+before it is sent: ch-step-log-clean and ch-step-redact.
+
+## License
+
+Apache-2.0
