@@ -213,6 +213,36 @@ both('an open intent for the key is dup; a made comment is left to one in 23 h, 
   }
 });
 
+// The store's create of the issue counts as a write on it: no comment from this machine in the 23 h after it made the
+// issue, so the same run again at once writes nothing more on the issue it just filed.
+both('the store\'s create of the found issue within 23 h is cap afterCreate, with no save_comment; past 23 h the comment is written', async (setup) => {
+  const madeCreate = (at, linearId = ISSUE, key = KEY) => (st) => st.made.set(key, {key, kind: 'create', linearId, teamId: TEAM, identifier: 'ENG-1', url: null, at});
+  for (const [name, prep, want] of [
+    ['just made', madeCreate(NOW - 5 * 60 * 1000), capped('afterCreate')],
+    ['23 h less a second', madeCreate(NOW - 23 * H + 1000), capped('afterCreate')],
+    ['its id in another letter case', madeCreate(NOW - H, ISSUE.toUpperCase()), capped('afterCreate')],
+    ['23 h and a second', madeCreate(NOW - 23 * H - 1000), WRITTEN],
+    // the store made another issue for the key (since closed); the open holder found now is not the one it made
+    ['another issue made for the key', madeCreate(NOW - H, A.uuidOf(77)), WRITTEN],
+    // the issue was made for another Sentry issue, whose link it holds too: this machine still made it
+    ['the issue made for another key', madeCreate(NOW - H, ISSUE, `${ORG}/APP-2`), capped('afterCreate')],
+    // the key made the issue, then another one after it: the earlier create still counts
+    ['the issue made, then another for the key', (st) => { madeCreate(NOW - 2 * H)(st); madeCreate(NOW - H, A.uuidOf(77))(st); }, capped('afterCreate')]
+  ]) {
+    const t = setup();
+    prep(t.st);
+    assert.deepStrictEqual(await t.run(), want, name);
+    assert.strictEqual(t.saves().length, want.written ? 1 : 0, name);
+  }
+});
+
+both('a comment within 23 h and the store\'s create of the issue: oneADay, which is checked first', async (setup) => {
+  const t = setup({linear: {comments: () => A.listCommentsAnswer([marked(NOW - H)])}});
+  t.st.made.set(KEY, {key: KEY, kind: 'create', linearId: ISSUE, teamId: TEAM, identifier: 'ENG-1', url: null, at: NOW - 2 * H});
+  assert.deepStrictEqual(await t.run(), capped('oneADay'));
+  assert.strictEqual(t.saves().length, 0);
+});
+
 both('Linear\'s team id in another letter case is the same team: answered and recorded as the setting\'s', async (setup) => {
   const t = setup({linear: {get: () => A.getIssueAnswer({uuid: ISSUE, id: 'ENG-1', description: desc, url: ISSUE_URL, teamId: TEAM.toUpperCase()})}});
   assert.deepStrictEqual(await t.run(), WRITTEN);

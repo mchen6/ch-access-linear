@@ -99,7 +99,7 @@
           },
           {
             "name": "addComment",
-            "description": "Adds one comment to the open Linear issue that links to a Sentry issue, or says why not. It finds that issue itself, and adds at most one comment an issue in any 23 hours and, from each machine, 50 a team in any 24 hours.",
+            "description": "Adds one comment to the open Linear issue that links to a Sentry issue, or says why not. It finds that issue itself, and adds at most one comment an issue in any 23 hours, none from the machine that created the issue in its first 23 hours, and, from each machine, 50 a team in any 24 hours.",
             "input": {
               "schema": "/linearService/addComment/input"
             },
