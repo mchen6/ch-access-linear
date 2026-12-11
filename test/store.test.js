@@ -59,7 +59,7 @@ test('a new store is empty, and its age is null', async () => {
   const st = await S.openStore(dir, {clock: () => T0});
   assert.strictEqual(await st.withLock(() => st.ageMs()), null);
   const seen = await st.withLock((tx) => ({made: tx.made(K1), open: tx.openIntent(K1), all: tx.openIntents(), since: tx.madeSince(0),
-    creates: tx.creates(TEAM, 0), comments: tx.comments(TEAM, 0), last: tx.lastComment(ISSUE)}));
+    creates: tx.creates(TEAM, 0, 'acme-example'), comments: tx.comments(TEAM, 0), last: tx.lastComment(ISSUE)}));
   assert.deepStrictEqual(seen, {made: null, open: null, all: [], since: [], creates: {uuids: [], openIntents: 0}, comments: 0, last: null});
   assert.deepStrictEqual(fs.readdirSync(dir), [], 'reads write nothing');
 });
@@ -143,9 +143,9 @@ test('the tx calls answer as the table says, each record with its key', async ()
     assert.deepStrictEqual(tx.madeSince(T0).map((m) => [m.key, m.kind, m.at]), [[K1, 'create', t1], [K2, 'comment', t2]]);
     assert.deepStrictEqual(tx.madeSince(t1 + 1).map((m) => m.key), [K2]);
     assert.deepStrictEqual(Object.keys(tx.madeSince(0)[0]).sort(), ['at', 'identifier', 'key', 'kind', 'linearId', 'teamId', 'url']);
-    assert.deepStrictEqual(tx.creates(TEAM, T0), {uuids: ['00000000-0000-4000-8000-0000000000d1'], openIntents: 1});
-    assert.deepStrictEqual(tx.creates(TEAM, t1 + 1), {uuids: [], openIntents: 1});
-    assert.deepStrictEqual(tx.creates(OTHER, T0), {uuids: [], openIntents: 0});
+    assert.deepStrictEqual(tx.creates(TEAM, T0, 'acme-example'), {uuids: ['00000000-0000-4000-8000-0000000000d1'], openIntents: 1});
+    assert.deepStrictEqual(tx.creates(TEAM, t1 + 1, 'acme-example'), {uuids: [], openIntents: 1});
+    assert.deepStrictEqual(tx.creates(OTHER, T0, 'acme-example'), {uuids: [], openIntents: 0});
     assert.strictEqual(tx.comments(TEAM, T0), 2, 'one made, one open');
     assert.strictEqual(tx.comments(OTHER, T0), 0);
     assert.strictEqual(tx.lastComment(ISSUE), t2);
@@ -158,7 +158,7 @@ test('answers are copies: changing one changes nothing stored', async () => {
   const dir = tmpDir();
   const c = clockAt();
   const st = await storeWith(dir, c, [[K1, {kind: 'create', team: TEAM, issueId: null}, madeOf('00000000-0000-4000-8000-0000000000d1')]]);
-  await st.withLock((tx) => { tx.made(K1).teamId = OTHER; tx.madeSince(0)[0].teamId = OTHER; tx.creates(TEAM, 0).uuids.push('x'); });
+  await st.withLock((tx) => { tx.made(K1).teamId = OTHER; tx.madeSince(0)[0].teamId = OTHER; tx.creates(TEAM, 0, 'acme-example').uuids.push('x'); });
   await st.withLock((tx) => assert.strictEqual(tx.made(K1).teamId, TEAM));
 });
 
@@ -173,7 +173,7 @@ test('a key with a made create and then a made comment keeps both: made(key) is 
     assert.strictEqual(tx.made(K1).kind, 'comment');
     assert.strictEqual(tx.madeCreate(K1).kind, 'create');
     assert.strictEqual(tx.madeCreate(K2), null);
-    assert.deepStrictEqual(tx.creates(TEAM, 0).uuids, [ISSUE]);
+    assert.deepStrictEqual(tx.creates(TEAM, 0, 'acme-example').uuids, [ISSUE]);
     assert.strictEqual(tx.comments(TEAM, 0), 1);
     assert.deepStrictEqual(tx.madeSince(0).map((m) => m.kind), ['create', 'comment']);
   });
@@ -189,8 +189,8 @@ test('fail closed: a made create whose teamId is null counts for every team, and
   ]);
   await st.withLock((tx) => {
     // K3 was decided against TEAM's cap: Linear's answer naming OTHER keeps it counted for TEAM
-    assert.deepStrictEqual(tx.creates(TEAM, 0).uuids, ['00000000-0000-4000-8000-0000000000d1', '00000000-0000-4000-8000-0000000000d3']);
-    assert.deepStrictEqual(tx.creates(OTHER, 0).uuids, ['00000000-0000-4000-8000-0000000000d1', '00000000-0000-4000-8000-0000000000d3']);
+    assert.deepStrictEqual(tx.creates(TEAM, 0, 'acme-example').uuids, ['00000000-0000-4000-8000-0000000000d1', '00000000-0000-4000-8000-0000000000d3']);
+    assert.deepStrictEqual(tx.creates(OTHER, 0, 'acme-example').uuids, ['00000000-0000-4000-8000-0000000000d1', '00000000-0000-4000-8000-0000000000d3']);
     assert.strictEqual(tx.comments(OTHER, 0), 1);
   });
   assert.strictEqual(onDisk(dir).made.find((m) => m.key === K3).teamId, null);
@@ -412,7 +412,7 @@ test('an open intent counts and blocks for 48 h; past that every read ignores it
   ]);
   const reads = () => st.withLock(async (tx) => ({
     k1: tx.openIntent(K1), k2: tx.openIntent(K2), all: tx.openIntents().length,
-    creates: tx.creates(TEAM, 0).openIntents, comments: tx.comments(TEAM, 0), last: tx.lastComment(ISSUE)
+    creates: tx.creates(TEAM, 0, 'acme-example').openIntents, comments: tx.comments(TEAM, 0), last: tx.lastComment(ISSUE)
   }));
   c.t = T0 + 48 * H; // exactly 48 h old: still open
   const held = await reads();
@@ -434,7 +434,7 @@ test('a made-record counts for 48 h; past that every read ignores it, before any
   ]);
   const reads = () => st.withLock(async (tx) => ({
     k1: tx.made(K1) != null, create: tx.madeCreate(K1) != null, k2: tx.made(K2) != null, since: tx.madeSince(0).length,
-    creates: tx.creates(TEAM, 0).uuids.length, comments: tx.comments(TEAM, 0), last: tx.lastComment(ISSUE2)
+    creates: tx.creates(TEAM, 0, 'acme-example').uuids.length, comments: tx.comments(TEAM, 0), last: tx.lastComment(ISSUE2)
   }));
   c.t = T0 + 48 * H; // exactly 48 h old: still read
   assert.deepStrictEqual(await reads(), {k1: true, create: true, k2: true, since: 2, creates: 1, comments: 1, last: T0});
@@ -502,7 +502,31 @@ test('a team id is one team in any letter case: recorded lower-case, and counted
   await st.withLock((tx) => {
     for (const t of [TEAM, UP]) {
       assert.strictEqual(tx.comments(t, 0), 2, t);
-      assert.deepStrictEqual(tx.creates(t, 0), {uuids: ['00000000-0000-4000-8000-0000000000d2'], openIntents: 0}, t);
+      assert.deepStrictEqual(tx.creates(t, 0, 'acme-example'), {uuids: ['00000000-0000-4000-8000-0000000000d2'], openIntents: 0}, t);
+    }
+  });
+});
+
+// the creates cap is per Sentry organization: a key's organization is the part before its "/"
+test('creates counts only the given organization\'s creates, made and under way, and teamCreates every organization\'s; an organization that is not a slug is StoreError', async () => {
+  const c = clockAt();
+  const st = await storeWith(tmpDir(), c, [
+    [K1, {kind: 'create', team: TEAM, issueId: null}, madeOf('00000000-0000-4000-8000-0000000000d1')],
+    ['other-example/APP-5K', {kind: 'create', team: TEAM, issueId: null}, madeOf('00000000-0000-4000-8000-0000000000d5')],
+    ['acme-example-two/APP-6L', {kind: 'create', team: TEAM, issueId: null}, madeOf('00000000-0000-4000-8000-0000000000d6')],
+    [K2, {kind: 'create', team: TEAM, issueId: null}],
+    ['other-example/APP-7M', {kind: 'create', team: TEAM, issueId: null}]
+  ]);
+  await st.withLock((tx) => {
+    assert.deepStrictEqual(tx.creates(TEAM, 0, 'acme-example'), {uuids: ['00000000-0000-4000-8000-0000000000d1'], openIntents: 1});
+    assert.deepStrictEqual(tx.creates(TEAM, 0, 'other-example'), {uuids: ['00000000-0000-4000-8000-0000000000d5'], openIntents: 1});
+    assert.deepStrictEqual(tx.creates(TEAM, 0, 'acme-example-two'), {uuids: ['00000000-0000-4000-8000-0000000000d6'], openIntents: 0});
+    assert.deepStrictEqual(tx.creates(TEAM, 0, 'acme'), {uuids: [], openIntents: 0});
+    // and every organization's together, for the machine's ceiling in the team
+    assert.deepStrictEqual(tx.teamCreates(TEAM, 0), {uuids: ['00000000-0000-4000-8000-0000000000d1', '00000000-0000-4000-8000-0000000000d5', '00000000-0000-4000-8000-0000000000d6'], openIntents: 2});
+    assert.deepStrictEqual(tx.teamCreates(OTHER, 0), {uuids: [], openIntents: 0});
+    for (const org of [undefined, '', 'acme example', 'acme-example/', 'Acme-Example', 7]) {
+      assert.throws(() => tx.creates(TEAM, 0, org), S.StoreError, String(org));
     }
   });
 });

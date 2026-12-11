@@ -267,6 +267,83 @@ both('the cap: 20 creates by the union of the store and the read-back, plus open
   assert.deepStrictEqual(await t.run(), capped('creates'));
 });
 
+// The cap is 20 for each Sentry organization: this machine's records of another organization's creates in the team,
+// made or under way, are not this organization's (an organization whose name starts with this one's included)
+const otherMade = (st, org, n) => st.made.set(`${org}/APP-${n}`, {key: `${org}/APP-${n}`, kind: 'create', linearId: A.uuidOf(200 + n), teamId: TEAM, identifier: null, url: null, at: NOW - 1000});
+const openCreate = (st, org, n) => st.intents.set(`${org}/APP-${n}`, {key: `${org}/APP-${n}`, kind: 'create', team: TEAM, issueId: null, startedAt: NOW - 1000});
+
+both('the cap counts this Sentry organization\'s creates only, not another organization\'s in the same team', async (setup) => {
+  // 20 made for another organization, and 20 for one whose name starts with this one's: this one has made none
+  let t = setup();
+  for (let i = 0; i < 20; i++) otherMade(t.st, 'other-example', i);
+  for (let i = 20; i < 40; i++) otherMade(t.st, `${ORG}-two`, i);
+  let out = await t.run();
+  assert.strictEqual(out.written, true, JSON.stringify(out));
+  // 19 of this organization's and another organization's create under way: 19
+  t = setup();
+  for (let i = 0; i < 19; i++) madeCreate(t.st, i);
+  openCreate(t.st, 'other-example', 98);
+  out = await t.run();
+  assert.strictEqual(out.written, true, JSON.stringify(out));
+  // 19 of this organization's and one of its own under way: 20
+  t = setup();
+  for (let i = 0; i < 19; i++) madeCreate(t.st, i);
+  openCreate(t.st, ORG, 98);
+  assert.deepStrictEqual(await t.run(), capped('creates'));
+  assert.strictEqual(t.saves().length, 0);
+});
+
+// Every Sentry organization together, this machine makes at most 60 new issues a team in any 24 hours: a run that
+// names organizations of its own can't lift the limit by naming more of them
+both('this machine\'s creates in the team, every organization together, are capped at 60: cap teamCreates, checked after this organization\'s 20', async (setup) => {
+  const fill = (st, made, open = 0) => {
+    for (let i = 0; i < made; i++) otherMade(st, `org-${i % 20}`, i);
+    for (let i = 0; i < open; i++) openCreate(st, `org-${i % 20}`, 100 + i);
+  };
+  // 20 organizations, 3 creates each: 60
+  let t = setup();
+  fill(t.st, 60);
+  assert.deepStrictEqual(await t.run(), capped('teamCreates'));
+  assert.strictEqual(t.saves().length, 0);
+  assert.strictEqual(t.st.intents.size, 0);
+  // 58 made and one under way: 59, so this one is written
+  t = setup();
+  fill(t.st, 58, 1);
+  let out = await t.run();
+  assert.strictEqual(out.written, true, JSON.stringify(out));
+  // 58 made and two under way: 60
+  t = setup();
+  fill(t.st, 58, 2);
+  assert.deepStrictEqual(await t.run(), capped('teamCreates'));
+  // this organization's 20 among the 60: its own limit is answered first
+  t = setup();
+  for (let i = 0; i < 20; i++) madeCreate(t.st, i);
+  fill(t.st, 40);
+  assert.deepStrictEqual(await t.run(), capped('creates'));
+  // one Linear issue recorded under two keys counts once
+  t = setup();
+  fill(t.st, 59);
+  t.st.made.set('org-0/APP-999', {key: 'org-0/APP-999', kind: 'create', linearId: A.uuidOf(200), teamId: TEAM, identifier: null, url: null, at: NOW - 1000});
+  out = await t.run();
+  assert.strictEqual(out.written, true, JSON.stringify(out));
+});
+
+// the organization a run names is the one its creates are counted for: the store takes every organization the run
+// may name, and only those
+both('the store counts creates for exactly the organizations a run may name', async (setup) => {
+  const t = setup();
+  const {usedOf} = require('../lib/write-common');
+  const orgs = ['a', 'a'.repeat(50), 'a'.repeat(51), 'acme_example', 'acme-example', '0rg', '-acme', '_acme', 'Acme', 'acme/x', 'acme.example', ''];
+  await t.st.store.withLock(async (tx) => {
+    for (const org of orgs) {
+      const named = usedOf(inputOf({org, entry: entryOf({link: `https://${org}.sentry.io/issues/${SHORT}`})})) != null;
+      let counted = true;
+      try { tx.creates(TEAM, 0, org); } catch (e) { if (!(e instanceof t.st.errors.StoreError)) throw e; counted = false; }
+      assert.strictEqual(counted, named, org);
+    }
+  });
+});
+
 both('a read-back that can\'t be read is cap readBack; one past its 4 pages is cap tooMany', async (setup) => {
   for (const readBack of [
     () => A.text({issues: []}),
@@ -370,11 +447,14 @@ fakeOnly('a store that can\'t be opened or read is store, busy is busy: no save 
     [{openStore: async () => { throw new StoreError('x'); }}, 'store'],
     [{fail: {withLock: new StoreError('x')}}, 'store'],
     [{fail: {withLock: new LockBusy('x')}}, 'busy'],
-    [{fail: {open: new StoreError('x')}}, 'store']
+    [{fail: {open: new StoreError('x')}}, 'store'],
+    // the count of this organization's creates refused: no intent is opened
+    [{fail: {creates: new StoreError('x')}}, 'store']
   ]) {
     const t = setup(opts);
     assert.deepStrictEqual(await t.run(), refused(why));
     assert.strictEqual(t.saves().length, 0);
+    assert.strictEqual(t.st.intents.size, 0);
   }
 });
 
