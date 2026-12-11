@@ -44,7 +44,7 @@ const entryOf = (shortId, over = {}) => ({
   linear: {match: null, possibleMatch: null}, ...over
 });
 const createOf = (shortId, over = {}) => ({org: ORG, entry: entryOf(shortId), window: {from: iso(Date.now() - 7 * 24 * HOUR), to: iso(Date.now())},
-  team: TEAM, notAfter: Date.now() + 60000, ...over});
+  notAfter: Date.now() + 60000, ...over});
 
 // Linear's MCP server, as far as the write tools go: stateless, one transport per request. `route` answers each tool
 // call (an MCP result); every call is logged by tool and arguments.
@@ -247,7 +247,7 @@ test('the write tools in a real runtime', {timeout: 240000}, async (t) => {
         'a required field': createOf('APP-E1', {entry: (({shortId, ...rest}) => rest)(entryOf('APP-E1'))}),
         'an extra property': createOf('APP-E1', {extra: 1}),
         'a type': createOf('APP-E1', {notAfter: String(Date.now() + 60000)}),
-        'a team that is not a uuid': createOf('APP-E1', {team: 'ENG'})
+        'an unknown key `team`': createOf('APP-E1', {team: TEAM})
       };
       for (const [what, args] of Object.entries(off)) {
         const before = linear.calls.length;
@@ -288,6 +288,7 @@ test('the write tools in a real runtime', {timeout: 240000}, async (t) => {
     const later = (ms, v) => new Promise((resolve) => setTimeout(() => resolve(v), ms));
     // Linear's answers for one row: each tool's default is the plain path to a write
     const routeOf = (shortId, o = {}) => async (tool, args) => {
+      if (tool === 'get_team') return o.team ? o.team(args) : A.getTeamAnswer();
       if (tool === 'list_issues' && 'query' in args) return o.search ? o.search(args) : A.listIssuesAnswer([]);
       if (tool === 'list_issues') return o.readBack ? o.readBack(args) : A.listIssuesAnswer([]);
       if (tool === 'save_issue') return o.save ? o.save(args) : A.saveIssueAnswer({uuid: A.uuidOf(7), id: 'ENG-7', teamId: TEAM, url: URL_FULL});
@@ -325,31 +326,32 @@ test('the write tools in a real runtime', {timeout: 240000}, async (t) => {
       const before = linear.calls.length;
       const out = await rt.call('createIssue', createOf('APP-S1'));
       assert.deepStrictEqual(out.answered, {written: true, kind: 'create', linearId: A.uuidOf(7), teamId: TEAM, identifier: 'ENG-7', url: URL_FULL});
-      assert.deepStrictEqual(linear.calls.slice(before).map((c) => c.tool), ['list_issues', 'list_issues', 'save_issue']);
+      assert.deepStrictEqual(linear.calls.slice(before).map((c) => c.tool), ['get_team', 'list_issues', 'list_issues', 'save_issue']);
       const made = JSON.parse(fs.readFileSync(STORE, 'utf8')).made;
       assert.deepStrictEqual(made.map((m) => [m.key, m.kind, m.url]), [[`${ORG}/APP-S1`, 'create', 'https://linear.app/acme-example/issue/ENG-7']]);
     });
-    await row('a slot holding a Sentry link', 'input', {shortId: 'APP-I1', calls: [], args: createOf('APP-I1', {entry: entryOf('APP-I1', {title: `see ${linkOf('APP-ZZ')}`})})});
-    await row('the search fails', 'unread.create', {shortId: 'APP-U1', calls: ['list_issues'], route: {search: () => failed(500)}});
-    await row('an open issue holds the link', 'dup', {shortId: 'APP-D1', calls: ['list_issues'], route: {search: held('APP-D1')}});
-    await row('the read-back fails', 'cap.readBack', {shortId: 'APP-R1', calls: ['list_issues', 'list_issues'], route: {readBack: () => failed(500)}});
-    await row('the read-back has a next page past the bound', 'cap.tooMany', {shortId: 'APP-M1', calls: ['list_issues', 'list_issues', 'list_issues', 'list_issues', 'list_issues'], route: {readBack: () => A.listIssuesAnswer([], {cursor: 'c1'})}});
-    await row('20 creates in the window', 'cap.creates', {shortId: 'APP-C1', calls: ['list_issues', 'list_issues'], route: {readBack: () => A.listIssuesAnswer(Array.from({length: 20}, (_, i) =>
+    await row('a slot holding a Sentry link', 'input', {shortId: 'APP-I1', calls: ['get_team'], args: createOf('APP-I1', {entry: entryOf('APP-I1', {title: `see ${linkOf('APP-ZZ')}`})})});
+    await row('get_team doesn\'t return the setting\'s team', 'teamUnread', {shortId: 'APP-W1', calls: ['get_team'], route: {team: () => failed(500)}});
+    await row('the search fails', 'unread.create', {shortId: 'APP-U1', calls: ['get_team', 'list_issues'], route: {search: () => failed(500)}});
+    await row('an open issue holds the link', 'dup', {shortId: 'APP-D1', calls: ['get_team', 'list_issues'], route: {search: held('APP-D1')}});
+    await row('the read-back fails', 'cap.readBack', {shortId: 'APP-R1', calls: ['get_team', 'list_issues', 'list_issues'], route: {readBack: () => failed(500)}});
+    await row('the read-back has a next page past the bound', 'cap.tooMany', {shortId: 'APP-M1', calls: ['get_team', 'list_issues', 'list_issues', 'list_issues', 'list_issues', 'list_issues'], route: {readBack: () => A.listIssuesAnswer([], {cursor: 'c1'})}});
+    await row('20 creates in the window', 'cap.creates', {shortId: 'APP-C1', calls: ['get_team', 'list_issues', 'list_issues'], route: {readBack: () => A.listIssuesAnswer(Array.from({length: 20}, (_, i) =>
       A.listItem({uuid: A.uuidOf(100 + i), id: `ENG-${100 + i}`, createdAt: iso(now - HOUR), description: `Sentry issue: ${linkOf(`APP-X${i}`)}`})))}});
     {
       // the cutoff passes while the search is answered: after the last hop, before the lock
       const notAfter = Date.now() + 15000;
-      await row('the cutoff passes before the write', 'late', {shortId: 'APP-L1', calls: ['list_issues', 'list_issues'], args: createOf('APP-L1', {notAfter}),
+      await row('the cutoff passes before the write', 'late', {shortId: 'APP-L1', calls: ['get_team', 'list_issues', 'list_issues'], args: createOf('APP-L1', {notAfter}),
         route: {search: () => later(notAfter - Date.now() + 1000, A.listIssuesAnswer([]))}});
     }
-    await row('the store is not a store', 'store', {shortId: 'APP-T1', calls: ['list_issues', 'list_issues'], store: 'not a store'});
-    await row('another run holds the store\'s lock', 'busy', {shortId: 'APP-B1', calls: ['list_issues', 'list_issues'], lock: true});
-    await row('save_issue fails', 'unknown.create', {shortId: 'APP-K1', calls: ['list_issues', 'list_issues', 'save_issue'], route: {save: () => failed(500)}});
-    await row('save_issue answers 429', 'rate', {shortId: 'APP-Q1', calls: ['list_issues', 'list_issues', 'save_issue'], route: {save: () => failed(429)}});
-    await row('the issue is made in another team', 'team.create', {shortId: 'APP-G1', calls: ['list_issues', 'list_issues', 'save_issue'],
+    await row('the store is not a store', 'store', {shortId: 'APP-T1', calls: ['get_team', 'list_issues', 'list_issues'], store: 'not a store'});
+    await row('another run holds the store\'s lock', 'busy', {shortId: 'APP-B1', calls: ['get_team', 'list_issues', 'list_issues'], lock: true});
+    await row('save_issue fails', 'unknown.create', {shortId: 'APP-K1', calls: ['get_team', 'list_issues', 'list_issues', 'save_issue'], route: {save: () => failed(500)}});
+    await row('save_issue answers 429', 'rate', {shortId: 'APP-Q1', calls: ['get_team', 'list_issues', 'list_issues', 'save_issue'], route: {save: () => failed(429)}});
+    await row('the issue is made in another team', 'team.create', {shortId: 'APP-G1', calls: ['get_team', 'list_issues', 'list_issues', 'save_issue'],
       route: {save: () => A.saveIssueAnswer({uuid: A.uuidOf(8), id: 'OPS-8', teamId: A.uuidOf(9), url: 'https://linear.app/acme-example/issue/OPS-8'})},
       answer: {linearId: A.uuidOf(8), teamId: A.uuidOf(9), identifier: 'OPS-8', url: 'https://linear.app/acme-example/issue/OPS-8'}});
-    await row('save_issue answers 403', 'scope', {shortId: 'APP-P1', calls: ['list_issues', 'list_issues', 'save_issue'], route: {save: () => failed(403)}});
+    await row('save_issue answers 403', 'scope', {shortId: 'APP-P1', calls: ['get_team', 'list_issues', 'list_issues', 'save_issue'], route: {save: () => failed(403)}});
     // (rests on the row above: the worker keeps the 403 for this runtime)
     await row('a create after a 403 in this runtime', 'scope', {shortId: 'APP-P2', calls: [], skip: reached.has('scope') ? false : 'the 403 row above did not reach its refusal'});
 
@@ -360,23 +362,23 @@ test('the write tools in a real runtime', {timeout: 240000}, async (t) => {
       const out = await rt.call('addComment', comment('APP-S2'));
       assert.deepStrictEqual(out.answered, {written: true, kind: 'comment', linearId: HOLDER, teamId: TEAM, identifier: 'ENG-1',
         url: 'https://linear.app/acme-example/issue/ENG-1/typeerror-boom'});
-      assert.deepStrictEqual(linear.calls.slice(before).map((c) => c.tool), ['list_issues', 'get_issue', 'list_comments', 'save_comment']);
+      assert.deepStrictEqual(linear.calls.slice(before).map((c) => c.tool), ['get_team', 'list_issues', 'get_issue', 'list_comments', 'save_comment']);
     });
-    await row('the comments can\'t be read', 'unread.comment', {tool: 'addComment', shortId: 'APP-U2', calls: ['list_issues', 'get_issue', 'list_comments'], store: old(),
+    await row('the comments can\'t be read', 'unread.comment', {tool: 'addComment', shortId: 'APP-U2', calls: ['get_team', 'list_issues', 'get_issue', 'list_comments'], store: old(),
       route: {search: held('APP-U2'), comments: () => failed(500)}});
-    await row('an open holder\'s creation time can\'t be read', 'unclear', {tool: 'addComment', shortId: 'APP-N2', calls: ['list_issues'], store: old(),
+    await row('an open holder\'s creation time can\'t be read', 'unclear', {tool: 'addComment', shortId: 'APP-N2', calls: ['get_team', 'list_issues'], store: old(),
       route: {search: held('APP-N2', {createdAt: undefined})}});
-    await row('no issue holds the link', 'team.comment', {tool: 'addComment', shortId: 'APP-G2', calls: ['list_issues'], store: old()});
-    await row('the holder is closed', 'notOpen', {tool: 'addComment', shortId: 'APP-O2', calls: ['list_issues'], store: old(),
+    await row('no issue holds the link', 'team.comment', {tool: 'addComment', shortId: 'APP-G2', calls: ['get_team', 'list_issues'], store: old()});
+    await row('the holder is closed', 'notOpen', {tool: 'addComment', shortId: 'APP-O2', calls: ['get_team', 'list_issues'], store: old(),
       route: {search: held('APP-O2', {statusType: 'completed', status: 'Done', completedAt: iso(now - HOUR / 2)})}});
-    await row('a store younger than 24 h', 'cap.storeYoung', {tool: 'addComment', shortId: 'APP-Y2', calls: ['list_issues', 'get_issue', 'list_comments'], store: {v: 1, first: Date.now() - HOUR, intents: [], made: []},
+    await row('a store younger than 24 h', 'cap.storeYoung', {tool: 'addComment', shortId: 'APP-Y2', calls: ['get_team', 'list_issues', 'get_issue', 'list_comments'], store: {v: 1, first: Date.now() - HOUR, intents: [], made: []},
       route: {search: held('APP-Y2')}});
-    await row('50 comments in the window', 'cap.comments', {tool: 'addComment', shortId: 'APP-C2', calls: ['list_issues', 'get_issue', 'list_comments'], route: {search: held('APP-C2')},
+    await row('50 comments in the window', 'cap.comments', {tool: 'addComment', shortId: 'APP-C2', calls: ['get_team', 'list_issues', 'get_issue', 'list_comments'], route: {search: held('APP-C2')},
       store: {...old(), made: Array.from({length: 50}, (_, i) => ({key: `${ORG}/APP-H${i}`, kind: 'comment', linearId: A.uuidOf(200 + i), teamId: TEAM,
         identifier: null, url: null, at: Date.now() - HOUR}))}});
-    await row('a marked comment within the day', 'cap.oneADay', {tool: 'addComment', shortId: 'APP-A2', calls: ['list_issues', 'get_issue', 'list_comments'], store: old(),
+    await row('a marked comment within the day', 'cap.oneADay', {tool: 'addComment', shortId: 'APP-A2', calls: ['get_team', 'list_issues', 'get_issue', 'list_comments'], store: old(),
       route: {search: held('APP-A2'), comments: () => A.listCommentsAnswer([A.comment({body: 'Added by countinghouse from Sentry\nearlier', createdAt: iso(now - HOUR)})])}});
-    await row('save_comment fails', 'unknown.comment', {tool: 'addComment', shortId: 'APP-K2', calls: ['list_issues', 'get_issue', 'list_comments', 'save_comment'], store: old(), route: {search: held('APP-K2'), save: () => failed(500)}});
+    await row('save_comment fails', 'unknown.comment', {tool: 'addComment', shortId: 'APP-K2', calls: ['get_team', 'list_issues', 'get_issue', 'list_comments', 'save_comment'], store: old(), route: {search: held('APP-K2'), save: () => failed(500)}});
 
     await t.test('E2: every DETAIL text is reached by a row, or named as unreachable with its reason', () => {
       assert.deepStrictEqual(leavesOf(DETAIL).filter((l) => !reached.has(l) && !Object.hasOwn(UNREACHABLE, l)), []);
