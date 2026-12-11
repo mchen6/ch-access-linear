@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
-const {makeBatch, PH, OWN, KEY_BEGIN, KEY_END} = require('../lib/batch');
+const {makeBatch, PH, OWN, KEY_BEGIN, KEY_END, unterminated} = require('../lib/batch');
 const rules = require('@countinghouse/ch-step-redact/lib/rules.js');
 const clean = require('@countinghouse/ch-step-log-clean/lib/clean.js');
 
@@ -285,6 +285,40 @@ test('a field holding a log step header leaves every other field as the chain ma
         if (!at.includes(i)) assert.strictEqual(r.texts[i], fields[i], `${name} at ${at}: field ${i}`);
       }
     }
+  }
+});
+
+// key blocks as redact scans them: on a line, each BEGIN's END is looked for after the BEGIN; a block left open closes
+// at the first END of a later line. Markers built at run time.
+const KB = (w) => ['-----BEGIN', 'RSA', 'PRIVATE', `KEY-----${w}`].join(' ');
+const KE = (w = '') => ['-----END', 'RSA', 'PRIVATE', `KEY-----${w}`].join(' ');
+const KEY_SCANS = () => ({
+  sharedDashes: KB('') + KE().slice('-----'.length),
+  gap: `${KB(' MIIB')}${randomHex(16)} ${KE()}`,
+  twoOnOneLine: `${KB(' x ')}${KE(' y ')}${KB(' z ')}${KE()}`,
+  secondOpen: `${KB(' x ')}${KE(' y ')}${KB('')}`,
+  closedLater: `${KB('')}\nMIIB${randomHex(24)}\n${KE(' after')}`,
+  beginAfterEnd: `${KE(' x ')}${KB('')}`,
+  beginAlone: KB('')
+});
+
+test('batch.js reads a key block as open exactly where the pinned redact does: it masks the line after it', () => {
+  for (const [name, f] of Object.entries(KEY_SCANS())) {
+    const lines = f.split('\n');
+    const after = 'F9|n' + randomHex(8);
+    const masksNext = !rules.redactLines([...lines, after]).lines.includes(after);
+    assert.strictEqual(unterminated(lines), masksNext, name);
+  }
+});
+
+test('a field holding a key block, in any form redact reads, leaves every other field as the chain makes it alone', async () => {
+  const run = real();
+  for (const [name, f] of Object.entries(KEY_SCANS())) {
+    const fields = goodOf(5);
+    fields[2] = f;
+    const r = await run(fields);
+    assert.strictEqual(r.texts[2], await alone(run, f), `${name}: field 2`);
+    for (const i of [0, 1, 3, 4]) assert.strictEqual(r.texts[i], fields[i], `${name}: field ${i}`);
   }
 });
 
