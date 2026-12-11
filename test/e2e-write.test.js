@@ -3,7 +3,8 @@
 // --moduleSandbox enforce), called by a scenario as pack 2 calls them. Linear's calls go to a local stand-in
 // (--remoteOriginMap, an acceptance-run option); in the packed copy the remote's url is moved to an .invalid origin, so
 // no call can leave this machine. The two parts the last hop calls, ch-step-log-clean and ch-step-redact, are small
-// stand-ins of their declared shapes that hand lines back as given: this test is about the runtime's path, not theirs.
+// stand-ins of their declared shapes that hand lines back as given, except that log-clean drops an endgroup line as the
+// pinned part does (test/batch.test.js pins that against it): this test is about the runtime's path, not theirs.
 // The store is lib/store.js in the module's data directory: each row seeds it, and the sent create's record is read back.
 const test = require('node:test');
 const assert = require('node:assert');
@@ -114,7 +115,7 @@ function build(home) {
   const pkg = JSON.parse(fs.readFileSync(path.join(part, 'package.json'), 'utf8'));
   pkg.countinghouse.remotes.find((r) => r.name === 'linear').url = URL_IN_COPY;
   fs.writeFileSync(path.join(part, 'package.json'), JSON.stringify(pkg));
-  // the last hop's two parts: lines handed back as given
+  // the last hop's two parts: lines handed back as given (log-clean's endgroup line dropped)
   const redact = path.join(packs, 'ch-step-redact');
   moduleDir(redact, {name: 'ch-step-redact', role: 'part', service: 'redactService', actions: {redact: {
     input: {type: 'object', properties: {lines: {type: 'array', items: {type: 'string'}}}, required: ['lines'], additionalProperties: false},
@@ -122,7 +123,7 @@ function build(home) {
   const clean = path.join(packs, 'ch-step-log-clean');
   moduleDir(clean, {name: 'ch-step-log-clean', role: 'part', service: 'cleanService', actions: {clean: {
     input: {type: 'object', properties: {text: {type: 'string'}}, required: ['text'], additionalProperties: false},
-    code: 'module.exports = async (input) => ({output: {steps: [{name: \'(top)\', lines: input.text.replace(/\\n$/, \'\').split(\'\\n\')}]}});'}}});
+    code: 'module.exports = async (input) => ({output: {steps: [{name: \'(top)\', lines: input.text.replace(/\\n$/, \'\').split(\'\\n\').filter((l) => l !== \'##[endgroup]\')}]}});'}}});
   // a scenario that calls the write tools and hands back their answer, or the error its call was refused with; as pack 2's,
   // it names the last hop's parts too, which loads them
   const sc = path.join(packs, 'e2e-write-scenario');
