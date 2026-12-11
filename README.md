@@ -29,9 +29,10 @@ Each action is `linearService.<name>`:
 
 ## Settings and key
 
-- `linearTeam`: Your Linear team's key, the letters before its issue numbers (for example ENG). Pack 2 files issues and
-  comments into this team only. Enter your Linear team's key: the letters before its issue numbers (ENG for ENG-123),
-  not the team's name.
+- `linearTeam` (required): your Linear team's key, the letters before its issue numbers (ENG for ENG-123), not the
+  team's name. This module writes issues and comments in this team only. Until it is set, no Linear tool is called: the
+  runtime refuses the call, or the module's load. Removing it stops new calls; a call already under way, or a task for
+  up to 24 hours, finishes with the team it started with.
 - The key is a Linear API key, given to the runtime as the credential `LINEAR_TOKEN`; the runtime sends it to Linear.
   When you make the Linear key, choose 'Only select permissions…' and tick Read, 'Create and update issues' and 'Create
   comments'; under Team access, choose 'Select teams' and select only the team pack 2 should file into. The narrowest

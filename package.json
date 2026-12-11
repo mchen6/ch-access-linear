@@ -38,7 +38,8 @@
         "type": "string",
         "maxLength": 16,
         "title": "Linear team key",
-        "description": "Your Linear team's key, the letters before its issue numbers (for example ENG). Pack 2 files issues and comments into this team only."
+        "description": "Your Linear team's key, the letters before its issue numbers (ENG for ENG-123), not the team's name. This module writes issues and comments in this team only.",
+        "required": true
       }
     },
     "remotes": [
