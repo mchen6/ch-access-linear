@@ -5,7 +5,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const {makeStandIn} = require('../testing/stand-in');
-const {resolveTeam, madeInTeam} = require('../lib/team');
+const {resolveTeam, settingTeam, madeInTeam} = require('../lib/team');
 
 const TEAM = 'a1b2c3d4-0000-4000-8000-0123456789ab';
 const ok = (body) => ({content: [{type: 'text', text: JSON.stringify(body)}]});
@@ -77,4 +77,11 @@ test('a call that throws is why linear, never why team', async () => {
     assert.deepStrictEqual([r, calls], [{ok: false, why: 'linear'}, 1], e.message);
     assert.strictEqual(s.violations.length, 0, 'the call was in the table: the throw was the answer');
   }
+});
+
+test('a 429 on get_team is why team for the team action, and why rate for the write tools\' lookup', async () => {
+  const limited = {isError: true, content: [{type: 'text', text: JSON.stringify({status: 429})}]};
+  assert.deepStrictEqual((await run('ENG', limited)).r, {ok: false, why: 'team'});
+  const s = makeStandIn({linear: () => limited, sentry: () => ok({}), clock: () => 0, settings: {'ch-access-linear': {linearTeam: 'ENG'}}});
+  assert.deepStrictEqual(await settingTeam(s.ctxOf('ch-access-linear')), {ok: false, why: 'rate'});
 });

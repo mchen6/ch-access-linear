@@ -98,12 +98,13 @@ both('an input that names a team is refused before any call: the caller has no s
   assert.strictEqual(t.st.locks, 0);
 });
 
-both('the setting\'s team not returned, the lookup failing, or no setting is teamUnread: no part call, no store, no save', async (setup) => {
+both('the setting\'s team not returned, the lookup failing, no setting or a malformed one is teamUnread: no part call, no store, no save', async (setup) => {
   for (const [name, o] of [
     ['an error', {linear: {team: () => ({isError: true, content: [{type: 'text', text: 'Linear says no'}]})}}],
     ['another key', {linear: {team: () => A.getTeamAnswer({key: 'OPS'})}}],
     ['not reached', {linear: {team: () => new Error('transport')}}],
-    ['no setting', {settings: {}}]
+    ['no setting', {settings: {}}],
+    ['a malformed setting', {settings: {'ch-access-linear': {linearTeam: 'not a key'}}}]
   ]) {
     const t = setup(o);
     assert.deepStrictEqual(await t.run(), {written: false, why: 'teamUnread', detail: DETAIL.teamUnread}, name);
@@ -394,4 +395,21 @@ both('the composer gets the entry and the run as draftOf takes it: {org, window}
   assert.strictEqual(seen.length, 1);
   assert.deepStrictEqual(seen[0][1], {org: ORG, window: inputOf().window});
   assert.deepStrictEqual(seen[0][0], inputOf().entry);
+});
+
+both('a lookup that fails once the cutoff has passed is late, not teamUnread: no part call, no save', async (setup) => {
+  for (const answer of [() => new Error('transport'), () => ({isError: true, content: [{type: 'text', text: 'Linear says no'}]})]) {
+    let now = NOW;
+    const t = setup({clock: () => now, linear: {team: () => { now = NOW + 31000; return answer(); }}});
+    assert.deepStrictEqual(await t.run(), refused('late'));
+    assert.ok(t.s.calls.every((c) => c.remote === 'linear' && c.tool === 'get_team'));
+    assert.strictEqual(t.st.locks, 0);
+  }
+});
+
+both('a lookup Linear refuses with 429 is rate: no part call, no save', async (setup) => {
+  const t = setup({linear: {team: () => ({isError: true, content: [{type: 'text', text: JSON.stringify({status: 429})}]})}});
+  assert.deepStrictEqual(await t.run(), refused('rate'));
+  assert.ok(t.s.calls.every((c) => c.remote === 'linear' && c.tool === 'get_team'));
+  assert.strictEqual(t.st.locks, 0);
 });
