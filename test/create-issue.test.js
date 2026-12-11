@@ -267,6 +267,32 @@ both('the cap: 20 creates by the union of the store and the read-back, plus open
   assert.deepStrictEqual(await t.run(), capped('creates'));
 });
 
+// The cap is 20 for each Sentry organization: this machine's records of another organization's creates in the team,
+// made or under way, are not this organization's (an organization whose name starts with this one's included)
+const otherMade = (st, org, n) => st.made.set(`${org}/APP-${n}`, {key: `${org}/APP-${n}`, kind: 'create', linearId: A.uuidOf(200 + n), teamId: TEAM, identifier: null, url: null, at: NOW - 1000});
+const openCreate = (st, org, n) => st.intents.set(`${org}/APP-${n}`, {key: `${org}/APP-${n}`, kind: 'create', team: TEAM, issueId: null, startedAt: NOW - 1000});
+
+both('the cap counts this Sentry organization\'s creates only, not another organization\'s in the same team', async (setup) => {
+  // 20 made for another organization, and 20 for one whose name starts with this one's: this one has made none
+  let t = setup();
+  for (let i = 0; i < 20; i++) otherMade(t.st, 'other-example', i);
+  for (let i = 20; i < 40; i++) otherMade(t.st, `${ORG}-two`, i);
+  let out = await t.run();
+  assert.strictEqual(out.written, true, JSON.stringify(out));
+  // 19 of this organization's and another organization's create under way: 19
+  t = setup();
+  for (let i = 0; i < 19; i++) madeCreate(t.st, i);
+  openCreate(t.st, 'other-example', 98);
+  out = await t.run();
+  assert.strictEqual(out.written, true, JSON.stringify(out));
+  // 19 of this organization's and one of its own under way: 20
+  t = setup();
+  for (let i = 0; i < 19; i++) madeCreate(t.st, i);
+  openCreate(t.st, ORG, 98);
+  assert.deepStrictEqual(await t.run(), capped('creates'));
+  assert.strictEqual(t.saves().length, 0);
+});
+
 both('a read-back that can\'t be read is cap readBack; one past its 4 pages is cap tooMany', async (setup) => {
   for (const readBack of [
     () => A.text({issues: []}),

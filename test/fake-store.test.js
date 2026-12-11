@@ -43,7 +43,7 @@ test('the fake reads no made-record older than 48 h, as the store does', async (
   st.made.set('acme-example/APP-2G', rec('acme-example/APP-2G', 'comment', issue));
   const reads = () => st.store.withLock(async (tx) => ({
     k1: tx.made('acme-example/APP-1F') != null, create: tx.madeCreate('acme-example/APP-1F') != null, since: tx.madeSince(0).length,
-    creates: tx.creates(team, 0).uuids.length, comments: tx.comments(team, 0), last: tx.lastComment(issue)
+    creates: tx.creates(team, 0, 'acme-example').uuids.length, comments: tx.comments(team, 0), last: tx.lastComment(issue)
   }));
   c.t = 48 * H; // exactly 48 h old: still read
   assert.deepStrictEqual(await reads(), {k1: true, create: true, since: 2, creates: 1, comments: 1, last: 0});

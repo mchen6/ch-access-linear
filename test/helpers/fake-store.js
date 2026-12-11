@@ -53,10 +53,13 @@ function makeFakeStore({clock, fail = {}, ageMs = null} = {}) {
     },
     openIntents: () => { log.push('openIntents'); return live().map((i) => ({...i})).sort((a, b) => a.startedAt - b.startedAt); },
     madeSince: (ms) => { log.push('madeSince'); return recent().filter((m) => m.at >= ms).map((m) => ({...m})).sort((a, b) => a.at - b.at); },
-    creates: (teamId, sinceMs) => {
+    creates: (teamId, sinceMs, org) => {
       log.push('creates');
-      const uuids = recent().filter((m) => m.kind === 'create' && m.at >= sinceMs && (m.teamId === null || lower(m.teamId) === lower(teamId))).map((m) => m.linearId);
-      const open = live().filter((i) => i.kind === 'create' && lower(i.team) === lower(teamId)).length;
+      // as lib/store.js: only this Sentry organization's creates, and an organization that isn't a slug is refused
+      if (typeof org !== 'string' || !/^[a-z0-9][a-z0-9_-]{0,49}$/.test(org)) throw new StoreError('creates: the organization');
+      const ours = (x) => x.key.startsWith(`${org}/`);
+      const uuids = recent().filter((m) => m.kind === 'create' && ours(m) && m.at >= sinceMs && (m.teamId === null || lower(m.teamId) === lower(teamId))).map((m) => m.linearId);
+      const open = live().filter((i) => i.kind === 'create' && ours(i) && lower(i.team) === lower(teamId)).length;
       return {uuids, openIntents: open};
     },
     comments: (teamId, sinceMs) => {
