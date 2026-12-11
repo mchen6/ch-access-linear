@@ -83,7 +83,7 @@ test('comments page the same way, under their own key', async () => {
 
 test('the creates count is the union by uuid of the store and the read-back', async () => {
   const store = [1, 2, 3, 4, 5].map(uuid);
-  // 17 others: 22, every create drafted (6.1's max said 17)
+  // the store's 5 and 17 others in the read-back: 22, over the cap, so no create is left
   let s = standIn([{issues: Array.from({length: 17}, (_, i) => issue(100 + i)), hasNextPage: false}]);
   let r = await readBackCount(s.ctx, {team: TEAM, now: NOW, storeUuids: store, linksOrg});
   assert.deepStrictEqual([r.complete, r.count, createsLeft(r)], [true, 22, 0]);
