@@ -168,7 +168,7 @@
           "additionalProperties": false
         },
         "github": {
-          "description": "What the scenario read on GitHub about the likely commits behind the issue: off (no GitHub token this run), noRepo (no repository for the Sentry project: why unset, or unreadable when the githubRepos setting couldn't be read), noFiles (the stack trace gives no file to check), unread (not every one of the first 3 files in the stack trace shown could be looked up on GitHub), noHistory (none of the first 3 frame files changed in the repository in the year before firstSeen), or ok (the newest commit before firstSeen of each of those files that has one). A file is one of the entry's first 3 distinct frame files, in frame order, each once, and a date is in the year up to firstSeen: those checks are the reader's. A login (by) only when the repository came from the setting.",
+          "description": "What the scenario read on GitHub about the likely commits behind the issue: off (no GitHub token this run), noRepo (no repository for the Sentry project: why unset, or unreadable when the githubRepos setting couldn't be read), noFiles (the stack trace gives no file to check), unread (not every one of the first 3 files in the stack trace shown could be looked up on GitHub), noHistory (none of the first 3 frame files changed in the repository in the year up to firstSeen), or ok (the newest commit at or before firstSeen of each of those files that has one). A file is one of the entry's first 3 distinct frame files, in frame order, each once, and a date is in the year up to firstSeen: those checks are the reader's. A login (by) only when the repository came from the setting.",
           "oneOf": [
             {
               "type": "object",
@@ -411,6 +411,128 @@
               "additionalProperties": false
             }
           ]
+        },
+        "ci": {
+          "description": "What the scenario read about CI on the commit of the issue's release, in the GitHub part's repository: off and noRepo exactly when the GitHub part's state is the same; noCommit (the release of the issue's latest event isn't named by a full commit sha); the commit is that sha, exactly 40 lower-case hex; unread (a read failed, was refused or was late; its commit null when the release itself couldn't be read); notFound (no run for the commit among the 100 most recent runs listed, and it is a commit of the repository); notInRepo (it isn't a commit of the repository); running (a run for it not finished, none failed or unclear); unclear (none failed, and a run was cancelled, is waiting for approval, is stale or ended in a result not known); passed (every run for it among the 100 most recent runs listed finished, none with a failed job); or failed (how many runs failed, at least 1; the first 3 distinct names, made plain and cut, of the jobs that failed in the newest 5 of those runs, and how many more of those; none when no failed job could be named). The repository equals the GitHub part's when that names one, and more is 0 unless 3 jobs are named: those checks are the reader's.",
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "off",
+                    "noRepo",
+                    "noCommit"
+                  ]
+                }
+              },
+              "required": [
+                "state"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "const": "unread"
+                },
+                "repo": {
+                  "$ref": "#/$defs/githubRepo"
+                },
+                "commit": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{40}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "state",
+                "repo",
+                "commit"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "notFound",
+                    "notInRepo",
+                    "running",
+                    "unclear",
+                    "passed"
+                  ]
+                },
+                "repo": {
+                  "$ref": "#/$defs/githubRepo"
+                },
+                "commit": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{40}$"
+                }
+              },
+              "required": [
+                "state",
+                "repo",
+                "commit"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "state": {
+                  "type": "string",
+                  "const": "failed"
+                },
+                "repo": {
+                  "$ref": "#/$defs/githubRepo"
+                },
+                "commit": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{40}$"
+                },
+                "jobs": {
+                  "type": "array",
+                  "maxItems": 3,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "more": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "runsFailed": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "state",
+                "repo",
+                "commit",
+                "jobs",
+                "more",
+                "runsFailed"
+              ],
+              "additionalProperties": false
+            }
+          ]
         }
       },
       "required": [
@@ -426,7 +548,8 @@
         "frames",
         "owner",
         "linear",
-        "github"
+        "github",
+        "ci"
       ],
       "additionalProperties": false
     },
