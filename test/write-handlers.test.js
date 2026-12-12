@@ -47,7 +47,7 @@ const desc = `Sentry issue: [${LINK}](<${LINK}>)`;
 const entryOf = (match) => ({
   shortId: 'APP-1F', title: 'TypeError: boom', culprit: null, level: 'error', count: 1, users: 1,
   firstSeen: '2026-12-09T10:00:00.000Z', lastSeen: '2026-12-10T11:00:00.000Z', link: LINK, frames: [], owner: {assignedTo: null},
-  linear: {match, possibleMatch: null}, github: {state: 'off'}
+  linear: {match, possibleMatch: null}, github: {state: 'off'}, ci: {state: 'off'}
 });
 const OPEN = {id: 'ENG-1', title: null, state: null, open: true, linkedBySentry: false};
 const window = {from: '2026-12-03T00:00:00.000Z', to: '2026-12-10T00:00:00.000Z'};
@@ -115,7 +115,8 @@ test('one clock: shippedDeps({clock}) is the makers\', the store\'s and the last
 // does not exist); the last hop's redact on the composed text still reads them.
 const gitEntry = (repo, by) => ({...entryOf(null), frames: [{file: 'lib/retry.js', function: 'retry', line: 12}],
   github: {state: 'ok', repo, source: 'setting', givenNotUsed: false,
-    files: [{file: 'lib/retry.js', sha: 'a'.repeat(40), date: '2026-12-08T09:00:00.000Z', by, named: true}]}});
+    files: [{file: 'lib/retry.js', sha: 'a'.repeat(40), date: '2026-12-08T09:00:00.000Z', by, named: true}]},
+  ci: {state: 'noCommit'}});
 const savedText = (s) => JSON.stringify(s.writes().map((w) => w.args));
 
 test('an entry with commits is written: the commit line and the repository as the entry gives them, a repository plain() would change included', async () => {
@@ -133,6 +134,30 @@ test('a login the last hop\'s redact would mask is refused as input: no save, th
   const keyLike = ['AKIA', 'Z7X9C2V4', 'B6N8M1K3'].join(''); // an access-key id's shape, built at run time
   const s = makeStandIn({linear: linearOf(false), sentry: noSentry, clock: () => 0, settings});
   const r = await shipped('createIssue')(inputOf(gitEntry('acme-example/api', keyLike)), s.ctxOf('ch-access-linear'));
+  assert.deepStrictEqual(r, {output: {written: false, why: 'input', detail: DETAIL.input}});
+  assert.strictEqual(s.writes().length, 0);
+  assert.ok(!s.calls.some((c) => c.tool === 'save_issue'), 'no save_issue call');
+  assert.ok(!JSON.stringify(s.calls.filter((c) => c.remote === 'linear')).includes(keyLike), 'not in any Linear call');
+  assert.ok(s.calls.some((c) => /redact/.test(String(c.remote))), 'the last hop ran its redact');
+});
+
+// The CI part of an entry: a failed run's job names are the user's workflow text, so each is a last-hop slot, as a
+// frame's file is; the repository and commit are ids checked by their grammars.
+const ciEntry = (jobs) => ({...gitEntry('acme-example/api', 'dependabot[bot]'),
+  ci: {state: 'failed', repo: 'acme-example/api', commit: 'c'.repeat(40), jobs, more: 0, runsFailed: 1}});
+
+test('an entry with a failed CI part is written with its CI line', async () => {
+  const s = makeStandIn({linear: linearOf(false), sentry: noSentry, clock: () => 0, settings});
+  const r = await shipped('createIssue')(inputOf(ciEntry(['build', 'test (22)'])), s.ctxOf('ch-access-linear'));
+  assert.strictEqual(r.output.written, true, JSON.stringify(r));
+  const sent = savedText(s);
+  assert.ok(sent.includes('The latest event is from release `ccccccc`; CI on that commit failed: `build` and `test (22)`.'), sent);
+});
+
+test('a job name the last hop\'s redact would mask is refused as input: no save, the raw name never sent', async () => {
+  const keyLike = ['AKIA', 'Z7X9C2V4', 'B6N8M1K3'].join(''); // an access-key id's shape, built at run time
+  const s = makeStandIn({linear: linearOf(false), sentry: noSentry, clock: () => 0, settings});
+  const r = await shipped('createIssue')(inputOf(ciEntry(['build', keyLike])), s.ctxOf('ch-access-linear'));
   assert.deepStrictEqual(r, {output: {written: false, why: 'input', detail: DETAIL.input}});
   assert.strictEqual(s.writes().length, 0);
   assert.ok(!s.calls.some((c) => c.tool === 'save_issue'), 'no save_issue call');

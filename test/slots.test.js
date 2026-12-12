@@ -4,14 +4,14 @@ const test = require('node:test');
 const assert = require('node:assert');
 const {slotsOf, composedOf} = require('../lib/slots');
 
-// an entry (keyed on the short id), its GitHub part off unless a row gives one
+// an entry (keyed on the short id), its GitHub and CI parts off unless a row gives them
 const entry = (over = {}) => ({
   shortId: 'APP-1F', title: 'T', culprit: 'C', level: 'error', count: 3, users: 1,
   firstSeen: '2026-12-01T00:00:00Z', lastSeen: '2026-12-02T00:00:00Z', link: 'https://acme-example.sentry.io/issues/APP-1F',
   frames: [{file: 'f1', function: 'g1', line: 3}, {file: 'f2', function: null, line: null}],
   owner: {assignedTo: 'A2'},
   linear: {match: {id: 'ABC-1', title: 'LT', state: 'LS', open: true, linkedBySentry: false}, possibleMatch: null},
-  github: {state: 'off'},
+  github: {state: 'off'}, ci: {state: 'off'},
   ...over
 });
 
@@ -46,4 +46,15 @@ test('no GitHub value is a slot of its own: a commit\'s file is a frame\'s; the 
   const slots = slotsOf(entry({github: {state: 'ok', repo, source: 'setting', givenNotUsed: false, files: [commit]}}));
   assert.deepStrictEqual(slots, ['T', 'C', 'f1', 'g1', 'f2', 'A2'], 'the same slots as with GitHub off');
   for (const v of [repo, commit.sha, commit.sha.slice(0, 7), commit.date, commit.by]) assert.ok(!slots.includes(v), v);
+});
+
+test('a failed CI part\'s job names are slots, after the assignee; its repository and commit are ids the schema checks', () => {
+  const repo = 'acme-example/api';
+  const github = {state: 'ok', repo, source: 'setting', givenNotUsed: false, files: []};
+  const ci = {state: 'failed', repo, commit: 'c'.repeat(40), jobs: ['build', 'test (22)'], more: 0, runsFailed: 1};
+  const slots = slotsOf(entry({github, ci}));
+  assert.deepStrictEqual(slots, ['T', 'C', 'f1', 'g1', 'f2', 'A2', 'build', 'test (22)']);
+  for (const state of ['passed', 'unread', 'notInRepo']) {
+    assert.deepStrictEqual(slotsOf(entry({github, ci: {state, repo, commit: ci.commit}})), ['T', 'C', 'f1', 'g1', 'f2', 'A2'], state);
+  }
 });

@@ -42,7 +42,7 @@ const entryOf = (shortId, over = {}) => ({
   shortId, title: 'TypeError: boom in retry', culprit: 'lib/retry.js in retry', level: 'error', count: 3, users: 1,
   firstSeen: iso(Date.now() - 30 * HOUR), lastSeen: iso(Date.now() - HOUR), link: `https://${ORG}.sentry.io/issues/${shortId}`,
   frames: [{file: 'lib/retry.js', function: 'retry', line: 12}], owner: {assignedTo: null},
-  linear: {match: null, possibleMatch: null}, github: {state: 'off'}, ...over
+  linear: {match: null, possibleMatch: null}, github: {state: 'off'}, ci: {state: 'off'}, ...over
 });
 const createOf = (shortId, over = {}) => ({org: ORG, entry: entryOf(shortId), window: {from: iso(Date.now() - 7 * 24 * HOUR), to: iso(Date.now())},
   notAfter: Date.now() + 60000, ...over});
