@@ -78,6 +78,18 @@ both('a create sends the composed text byte for byte, records it made, and answe
   assert.strictEqual(t.s.violations.length, 0);
 });
 
+both('with issue-report\'s draftOf, an entry whose GitHub and CI parts are notAllowed is written with that state\'s line', async (setup) => {
+  const {draftOf} = require('../lib/issue-report');
+  const line = 'No commit was checked: no GitHub key is allowed for this run\'s calls (countinghouse\'s log says why).';
+  const t = setup({composer: draftOf});
+  const entry = entryOf({firstSeen: '2026-12-09T10:00:00.000Z', lastSeen: '2026-12-10T11:00:00.000Z', github: {state: 'notAllowed'}, ci: {state: 'notAllowed'}});
+  const r = await t.run(inputOf({entry, window: {from: '2026-12-03T12:00:00.000Z', to: '2026-12-10T12:00:00.000Z'}}));
+  assert.strictEqual(r.written, true, r.detail);
+  const saves = t.saves();
+  assert.strictEqual(saves.length, 1);
+  assert.strictEqual(saves[0].args.description.split('\n').filter((l) => l === line).length, 1, saves[0].args.description);
+});
+
 both('the team is the linearTeam setting\'s, looked up first on every call: the issue goes to the team get_team answers', async (setup) => {
   const OTHER = A.uuidOf(50);
   const t = setup({linear: {team: () => A.getTeamAnswer({id: OTHER.toUpperCase()}), save: () => A.saveIssueAnswer({uuid: MADE, id: 'ENG-7', teamId: OTHER, url: URL_FULL})}});
