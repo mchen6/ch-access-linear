@@ -166,7 +166,7 @@
       "additionalProperties": false
     },
     "github": {
-      "description": "What the scenario read on GitHub about the likely commits behind the issue: off (no GitHub token this run), notAllowed (no GitHub key allowed for this run's calls, when no commit was read), noRepo (no repository for the Sentry project: why unset, or unreadable when the githubRepos setting couldn't be read), noFiles (the stack trace gives no file to check), unread (not every one of the first 3 files in the stack trace shown could be looked up on GitHub), noHistory (none of the first 3 frame files changed in the repository in the year up to firstSeen), or ok (the newest commit at or before firstSeen of each of those files that has one). A file is one of the entry's first 3 distinct frame files, in frame order, each once, and a date is in the year up to firstSeen: those checks are the reader's. A login (by) only when the repository came from the setting.",
+      "description": "What the scenario read on GitHub about the last commits to the stack trace's files: off (no GitHub token this run), notAllowed (no GitHub key allowed for this run's calls, when no commit was read), noRepo (no repository for the Sentry project: why unset, or unreadable when the githubRepos setting couldn't be read), noFiles (the stack trace gives no file to check), unread (not every one of the first 3 files in the stack trace shown could be looked up on GitHub), noHistory (none of the first 3 frame files changed on the repository's default branch in the year up to firstSeen), or ok (the newest commit on the default branch at or before firstSeen of each of those files that has one). A file is one of the entry's first 3 distinct frame files, in frame order, each once, and a date is in the year up to firstSeen: those checks are the reader's. A login (by) only when the repository came from the setting.",
       "oneOf": [
         {
           "type": "object",
@@ -323,7 +323,7 @@
                   },
                   "named": {
                     "type": "boolean",
-                    "description": "Whether the commit's line names the file: true when the cleaning left the path exactly as the frame gives it (only its scheme taken off), false when it changed it (as '__init__.py'), and the line says \"a file in the stack trace shown\"."
+                    "description": "Whether the commit's line names the file: true when the cleaning left the path exactly as the frame gives it (only its scheme taken off) and the line naming it is at most 500 characters; false otherwise (as for '__init__.py'), and the line says \"a file in the stack trace shown whose name can't be given here\"."
                   }
                 },
                 "required": [
@@ -388,7 +388,7 @@
                   },
                   "named": {
                     "type": "boolean",
-                    "description": "Whether the commit's line names the file: true when the cleaning left the path exactly as the frame gives it (only its scheme taken off), false when it changed it (as '__init__.py'), and the line says \"a file in the stack trace shown\"."
+                    "description": "Whether the commit's line names the file: true when the cleaning left the path exactly as the frame gives it (only its scheme taken off) and the line naming it is at most 500 characters; false otherwise (as for '__init__.py'), and the line says \"a file in the stack trace shown whose name can't be given here\"."
                   }
                 },
                 "required": [
