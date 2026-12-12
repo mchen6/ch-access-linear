@@ -90,7 +90,8 @@ test('getIssue: the issue as Linear gave it, or why not', async () => {
   const s = standIn(() => ok(issue));
   assert.deepStrictEqual(await act(s, 'getIssue', {id: ISSUE}), {ok: true, issue});
   assert.deepStrictEqual(remoteCalls(s), [['get_issue', {id: ISSUE}]]);
-  assert.deepStrictEqual(await act(standIn(() => isError), 'getIssue', {id: ISSUE}), {ok: false, why: 'answer'});
+  // (Linear's isError is 'error', as the lists say it; 'answer' is an answer outside its shape)
+  assert.deepStrictEqual(await act(standIn(() => isError), 'getIssue', {id: ISSUE}), {ok: false, why: 'error'});
   assert.deepStrictEqual(await act(standIn(() => ({content: [{type: 'text', text: 'not json'}]})), 'getIssue', {id: ISSUE}), {ok: false, why: 'answer'});
   assert.deepStrictEqual(await act(standIn(() => ok([issue])), 'getIssue', {id: ISSUE}), {ok: false, why: 'answer'});
   assert.deepStrictEqual(await act(standIn(() => new Error('transport')), 'getIssue', {id: ISSUE}), {ok: false, why: 'linear'});

@@ -615,6 +615,7 @@
             "title": "why the issue wasn't read",
             "enum": [
               "input",
+              "error",
               "answer",
               "linear"
             ]
