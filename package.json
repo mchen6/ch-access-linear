@@ -1,7 +1,6 @@
 {
   "name": "@countinghouse/ch-access-linear",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "countinghouse access module: Linear, through Linear's remote MCP server.",
   "license": "Apache-2.0",
   "repository": {
