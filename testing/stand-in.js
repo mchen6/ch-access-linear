@@ -22,6 +22,9 @@
 // it: none declared is CTX_CALL_UNBOUND, another address CTX_CALL_UNDECLARED, and the call never runs. A module's
 // package.json is partsDir/<name>/package.json, or this repository's own when <name> is its package. The scenario's
 // ctx is bound the same way when this repository's package is a scenario; otherwise it stands in for any scenario.
+// Likewise a module reaches only the remotes, and their tools, its package.json declares in countinghouse.remotes:
+// another remote is refused REMOTE_UNDECLARED and another tool REMOTE_TOOL_UNDECLARED, as the runtime refuses them,
+// before the remote's table, and each is a violation too.
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -103,10 +106,14 @@ const isObject = (x) => x != null && typeof x === 'object' && !Array.isArray(x);
 const OWN = path.join(__dirname, '..', 'package.json');
 const readPackage = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 const callsIn = (pkg) => (pkg != null && isObject(pkg.countinghouse) && Array.isArray(pkg.countinghouse.calls) ? pkg.countinghouse.calls : []);
+// name -> the tools it declares (null when its tools is not a list)
+const remotesIn = (pkg) => new Map(pkg != null && isObject(pkg.countinghouse) && Array.isArray(pkg.countinghouse.remotes)
+  ? pkg.countinghouse.remotes.filter((r) => isObject(r) && typeof r.name === 'string').map((r) => [r.name, Array.isArray(r.tools) ? r.tools : null]) : []);
 
 // A failure of the runtime's own, as the module sees one: code and message enumerable, in that order, as error()'s;
 // origin 'runtime', details {}, and kind and retryable as countinghouse's error catalogue gives them
-const RUNTIME_ROWS = {REMOTE_TIMEOUT: ['runtime', true], REMOTE_RESULT_TOO_LARGE: ['runtime', false], OUTPUT_TOO_LARGE: ['module', false]};
+const RUNTIME_ROWS = {REMOTE_TIMEOUT: ['runtime', true], REMOTE_RESULT_TOO_LARGE: ['runtime', false], OUTPUT_TOO_LARGE: ['module', false],
+  REMOTE_UNDECLARED: ['module', false], REMOTE_TOOL_UNDECLARED: ['module', false]};
 function runtimeError(code, message) {
   const e = new Error();
   const [kind, retryable] = RUNTIME_ROWS[code];
@@ -142,6 +149,12 @@ function makeStandIn({linear, sentry, github = null, clock, partsDir = path.join
     if (by == null) return ownPkg != null && isObject(ownPkg.countinghouse) && ownPkg.countinghouse.role === 'scenario' ? callsIn(ownPkg) : null;
     return callsIn(by === ownName ? ownPkg : readPackage(path.join(partsDir, by, 'package.json')));
   };
+  // the remotes a ctx may reach, by its package.json's countinghouse.remotes, or null for a scenario ctx that stands in
+  // for any scenario
+  const remotesOf = (by) => {
+    if (by == null) return ownPkg != null && isObject(ownPkg.countinghouse) && ownPkg.countinghouse.role === 'scenario' ? remotesIn(ownPkg) : null;
+    return remotesIn(by === ownName ? ownPkg : readPackage(path.join(partsDir, by, 'package.json')));
+  };
 
   async function remoteCall(address, args, by) {
     const m = /^remote:([a-z]+)\/(.+)$/.exec(address);
@@ -154,6 +167,19 @@ function makeStandIn({linear, sentry, github = null, clock, partsDir = path.join
     const keys = args != null && typeof args === 'object' ? Object.keys(args).sort() : [];
     const entry = {n: ++n, remote, by, tool, keys, args, at: clock(), answer: undefined, threw: false};
     calls.push(entry);
+    const reachable = remotesOf(by);
+    const who = by == null ? 'the scenario' : by;
+    const undeclared = reachable == null ? null
+      : !reachable.has(remote) ? ['REMOTE_UNDECLARED', 'a remote its module does not declare', `${who} declares no remote ${JSON.stringify(remote)}`]
+        : reachable.get(remote) === null || !reachable.get(remote).includes(tool)
+          ? ['REMOTE_TOOL_UNDECLARED', 'a tool its module\'s remote does not declare', `${who}'s remote ${remote} declares no tool ${JSON.stringify(tool)}`] : null;
+    if (undeclared !== null) {
+      // refused as the runtime refuses it, before any table; a violation too, since pack 2 never makes such a call
+      violations.push({n: entry.n, remote, tool, keys, why: undeclared[1]});
+      entry.threw = true;
+      entry.answer = runtimeError(undeclared[0], undeclared[2]);
+      throw entry.answer;
+    }
     let why = null;
     if (remote === 'linear') {
       if (!Object.prototype.hasOwnProperty.call(LINEAR, tool)) why = 'a tool outside the table';
