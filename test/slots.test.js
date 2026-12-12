@@ -36,7 +36,7 @@ test('a draft outside its shape is null', () => {
 });
 
 test('fields outside the entry\'s schema are never slots, even if present (the schema refuses them first)', () => {
-  const e = entry({codeLocation: {path: 'p'}, possibleCauses: [{file: 'c1'}], owner: {suspectCommit: {author: 'A1'}, assignedTo: 'A2'}});
+  const e = entry({codeLocation: {path: 'p'}, lastCommits: [{file: 'c1'}], owner: {lastCommit: {author: 'A1'}, assignedTo: 'A2'}});
   assert.deepStrictEqual(slotsOf(e), ['T', 'C', 'f1', 'g1', 'f2', 'A2']);
 });
 

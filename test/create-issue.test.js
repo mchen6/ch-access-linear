@@ -90,6 +90,30 @@ both('with issue-report\'s draftOf, an entry whose GitHub and CI parts are notAl
   assert.strictEqual(saves[0].args.description.split('\n').filter((l) => l === line).length, 1, saves[0].args.description);
 });
 
+both('an entry issue-report assembles is written whatever its path\'s length: the commit line names the file up to 500 characters, then says its name can\'t be given', async (setup) => {
+  const {assemble, draftOf} = require('../lib/issue-report');
+  const pathOf = (n) => `src/${'part/'.repeat(120)}`.slice(0, n - 4).replace(/\/$/, 'x') + 'x.js';
+  const written = async (file) => {
+    const {output} = assemble({org: ORG, window: {from: '2026-12-03T12:00:00Z', to: '2026-12-10T12:00:00Z'}, issues: [{shortId: SHORT, title: 'TypeError: boom', culprit: null,
+      level: 'error', count: 3, users: 1, firstSeen: '2026-12-09T10:00:00Z', lastSeen: '2026-12-10T11:00:00Z', frames: [{file, function: null, line: null}], assignedTo: null,
+      linear: {match: null, possibleMatch: null}, ci: {state: 'noCommit'},
+      github: {state: 'ok', repo: 'acme-example/api', source: 'setting', givenNotUsed: false, files: [{file, sha: 'a'.repeat(40), date: '2026-12-07T10:00:00Z', by: 'jdoe'}]}}],
+    coverage: {issuesListed: 1, calls: 1, deadlineHit: false, notChecked: []}});
+    const {draft, ...entry} = output.issues[0];
+    const t = setup({composer: draftOf});
+    const r = await t.run(inputOf({entry, window: output.window}));
+    assert.strictEqual(r.written, true, `${file.length} characters: ${r.why}`);
+    assert.strictEqual(t.saves()[0].args.description, draft.body, 'what is sent is the draft the report shows');
+    return draft.body.split('\n').filter((l) => l.startsWith('The last commit on the default branch'));
+  };
+  const room = 500 - (await written('a.js'))[0].length + 'a.js'.length;
+  const [longest] = await written(pathOf(room));
+  assert.ok(longest.length === 500 && longest.includes(`\`${pathOf(room)}\``), 'named, at the limit');
+  for (const n of [room + 1, 500]) {
+    assert.deepStrictEqual(await written(pathOf(n)), ["The last commit on the default branch to change a file in the stack trace shown whose name can't be given here, dated no later than when this issue was first seen: aaaaaaa by jdoe, on 2026-12-07 (2 days before)."]);
+  }
+});
+
 both('the team is the linearTeam setting\'s, looked up first on every call: the issue goes to the team get_team answers', async (setup) => {
   const OTHER = A.uuidOf(50);
   const t = setup({linear: {team: () => A.getTeamAnswer({id: OTHER.toUpperCase()}), save: () => A.saveIssueAnswer({uuid: MADE, id: 'ENG-7', teamId: OTHER, url: URL_FULL})}});

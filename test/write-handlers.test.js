@@ -125,7 +125,7 @@ test('an entry with commits is written: the commit line and the repository as th
     const r = await shipped('createIssue')(inputOf(gitEntry(repo, 'dependabot[bot]')), s.ctxOf('ch-access-linear')); // a fresh store each
     assert.strictEqual(r.output.written, true, `${repo}: ${JSON.stringify(r)}`);
     const sent = savedText(s);
-    assert.ok(sent.includes('A possible cause: commit aaaaaaa by dependabot[bot] changed `lib/retry.js` on 2026-12-08, 1 day before this issue was first seen.'), sent);
+    assert.ok(sent.includes('The last commit on the default branch to change `lib/retry.js`, a file in the stack trace shown, dated no later than when this issue was first seen: aaaaaaa by dependabot[bot], on 2026-12-08 (1 day before).'), sent);
     assert.ok(sent.includes(`Repository: \`${repo}\`, from your settings.`), sent);
   }
 });
