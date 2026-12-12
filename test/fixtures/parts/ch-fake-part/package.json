@@ -1,0 +1,6 @@
+{
+  "name": "@countinghouse/ch-fake-part",
+  "version": "0.0.0",
+  "private": true,
+  "countinghouse": {"role": "part", "remotes": [{"name": "linear", "tools": ["get_issue"]}]}
+}
