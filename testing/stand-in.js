@@ -1,9 +1,15 @@
 'use strict';
 // The stand-in for pack 2's tests. It extends pack 1's test/fake-ctx.js to two remotes:
-//   const s = makeStandIn({linear: (tool, args, n) => answer, sentry: (tool, args, n) => answer, clock, settings});
+//   const s = makeStandIn({linear: (tool, args, n) => answer, sentry: (tool, args, n) => answer, github, clock, settings});
+//   (github: (tool, args, n) => answer, optional; left out, a GitHub call is a violation, as before)
+//   (limits: {remoteTimeoutMs, remoteMaxBytes, maxOutputBytes}, optional, each a positive number or left out: the
+//   runtime's own bounds, so a test can reach them -- a remote call not answered within remoteTimeoutMs (real time)
+//   fails REMOTE_TIMEOUT, a remote answer over remoteMaxBytes REMOTE_RESULT_TOO_LARGE, and a part's answer over
+//   maxOutputBytes OUTPUT_TOO_LARGE, each as the runtime's code (sizes: the answer's JSON, in UTF-8 bytes). Left out,
+//   a call waits for its answer, however long, and any size passes, as before)
 //   s.ctx           the ctx to pass in; a part address runs the part's handler (from partsDir), as pack 1's fake ctx
 //   s.ctxOf(name)   the ctx the module <name>'s own handlers get, as a part address runs them
-//   s.calls         [{n, remote: 'linear'|'sentry'|part address, by, tool, keys, args, at, answer, threw}]
+//   s.calls         [{n, remote: 'linear'|'sentry'|'github'|part address, by, tool, keys, args, at, answer, threw}]
 //   s.writes()      the save_issue and save_comment calls
 //   s.violations    a tool outside the table, or argument keys outside its exact lists
 // `answer` is an MCP result, or an Error to throw (a transport failure). A violation is refused (the call throws and
@@ -32,6 +38,25 @@ const WRITES = new Set(['save_issue', 'save_comment']);
 // ch-access-sentry's table names only these. Their argument lists are pinned when its table is.
 // The 3 read tools; the stack trace and breadcrumb tools are dropped and refused
 const SENTRY = new Set(['find_organizations', 'search_issues', 'get_issue_details']);
+// ch-access-github's calls that pack 2 makes (listRuns, failedJobs, runCommits, fileCommits; never jobLog's
+// get_job_logs): per tool, and for actions_list per method, the exact key lists one call may send. listRuns adds
+// page on a later page and workflow_runs_filter for a branch; failedJobs adds workflow_jobs_filter for every attempt.
+const GITHUB = {
+  actions_list: {
+    list_workflow_runs: [['method', 'owner', 'repo', 'perPage'], ['method', 'owner', 'repo', 'perPage', 'page'],
+      ['method', 'owner', 'repo', 'perPage', 'workflow_runs_filter'], ['method', 'owner', 'repo', 'perPage', 'page', 'workflow_runs_filter']],
+    list_workflow_jobs: [['method', 'owner', 'repo', 'resource_id', 'perPage', 'page'],
+      ['method', 'owner', 'repo', 'resource_id', 'workflow_jobs_filter', 'perPage', 'page']]
+  },
+  // (runCommits: one commit by its sha; fileCommits: a path's commits in a window)
+  list_commits: [['owner', 'repo', 'sha', 'perPage', 'fields'], ['owner', 'repo', 'path', 'since', 'until', 'perPage', 'fields']]
+};
+const hasOwn = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+function githubKeysOk(tool, args, keys) {
+  const lists = tool === 'list_commits' ? GITHUB.list_commits
+    : tool === 'actions_list' && args != null && typeof args === 'object' && hasOwn(GITHUB.actions_list, args.method) ? GITHUB.actions_list[args.method] : null;
+  return lists !== null && lists.some((list) => same(keys, list.slice().sort()));
+}
 
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 function linearKeysOk(tool, keys) {
@@ -79,8 +104,31 @@ const OWN = path.join(__dirname, '..', 'package.json');
 const readPackage = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 const callsIn = (pkg) => (pkg != null && isObject(pkg.countinghouse) && Array.isArray(pkg.countinghouse.calls) ? pkg.countinghouse.calls : []);
 
-function makeStandIn({linear, sentry, clock, partsDir = path.join(__dirname, '..', 'node_modules', '@countinghouse'), settings = {}}) {
+// A failure of the runtime's own, as the module sees one: code and message enumerable, in that order, as error()'s;
+// origin 'runtime', details {}, and kind and retryable as countinghouse's error catalogue gives them
+const RUNTIME_ROWS = {REMOTE_TIMEOUT: ['runtime', true], REMOTE_RESULT_TOO_LARGE: ['runtime', false], OUTPUT_TOO_LARGE: ['module', false]};
+function runtimeError(code, message) {
+  const e = new Error();
+  const [kind, retryable] = RUNTIME_ROWS[code];
+  for (const [k, v, en] of [['code', code, true], ['message', `${code}: ${message}`, true], ['kind', kind, false], ['origin', 'runtime', false],
+    ['details', {}, false], ['retryable', retryable, false]]) {
+    Object.defineProperty(e, k, {value: v, enumerable: en, writable: true, configurable: true});
+  }
+  return e;
+}
+const LIMITS = ['remoteTimeoutMs', 'remoteMaxBytes', 'maxOutputBytes'];
+// (whole numbers from 1; a timer past 2**31 - 1 ms fires at once, setTimeout's own bound)
+const MAX_TIMER_MS = 2 ** 31 - 1;
+const limitOk = (k, v) => v == null || (Number.isSafeInteger(v) && v >= 1 && (k !== 'remoteTimeoutMs' || v <= MAX_TIMER_MS));
+const bytesOf = (v) => { try { return Buffer.byteLength(JSON.stringify(v) || '', 'utf8'); } catch { return Infinity; } };
+
+function makeStandIn({linear, sentry, github = null, clock, partsDir = path.join(__dirname, '..', 'node_modules', '@countinghouse'), settings = {}, limits = {}}) {
   if (typeof linear !== 'function' || typeof sentry !== 'function' || typeof clock !== 'function') throw new TypeError('makeStandIn: linear, sentry and clock are functions');
+  if (github !== null && typeof github !== 'function') throw new TypeError('makeStandIn: github is a function, or left out');
+  if (!isObject(limits) || !Object.keys(limits).every((k) => LIMITS.includes(k) && limitOk(k, limits[k]))) {
+    throw new TypeError(`makeStandIn: limits holds only ${LIMITS.join(', ')}, each a whole number from 1 (remoteTimeoutMs at most ${MAX_TIMER_MS})`);
+  }
+  const {remoteTimeoutMs = null, remoteMaxBytes = null, maxOutputBytes = null} = limits;
   if (!isObject(settings) || !Object.values(settings).every(isObject)) throw new TypeError('makeStandIn: settings is an object of objects, by module name');
   const own = new Map(Object.entries(settings).map(([k, v]) => [k, Object.freeze({__proto__: null, ...v})]));
   const settingsOf = (by) => own.get(by == null ? 'scenario' : by) || Object.freeze({__proto__: null});
@@ -112,13 +160,35 @@ function makeStandIn({linear, sentry, clock, partsDir = path.join(__dirname, '..
       else if (!linearKeysOk(tool, keys)) why = 'argument keys outside the tool\'s exact list';
     } else if (remote === 'sentry') {
       if (!SENTRY.has(tool)) why = 'a tool outside the table';
+    } else if (remote === 'github' && github !== null) {
+      if (tool !== 'actions_list' && tool !== 'list_commits') why = 'a tool outside the table';
+      else if (!githubKeysOk(tool, args, keys)) why = 'argument keys outside the tool\'s exact list';
     } else why = 'a remote pack 2 does not use';
     if (why != null) {
       violations.push({n: entry.n, remote, tool, keys, why});
       entry.threw = true;
       throw error('STAND_IN_VIOLATION', `stand-in: violation: ${remote}/${tool}: ${why}`);
     }
-    const answer = await (remote === 'linear' ? linear : sentry)(tool, args, entry.n);
+    // (the answer function runs within the call, as it always has; with a timeout, its throw is a rejection the
+    // race takes, and a late answer or rejection after the timer lands on the race, already settled)
+    const answerOf = remote === 'linear' ? linear : remote === 'sentry' ? sentry : github;
+    let answer;
+    if (remoteTimeoutMs == null) answer = await answerOf(tool, args, entry.n);
+    else {
+      let asked;
+      try { asked = Promise.resolve(answerOf(tool, args, entry.n)); } catch (e) { asked = Promise.reject(e); }
+      let timer = null;
+      try {
+        answer = await Promise.race([asked, new Promise((resolve) => {
+          timer = setTimeout(() => resolve(runtimeError('REMOTE_TIMEOUT', `no answer within ${remoteTimeoutMs} ms`)), remoteTimeoutMs);
+        })]);
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    if (!(answer instanceof Error) && remoteMaxBytes != null && bytesOf(answer) > remoteMaxBytes) {
+      answer = runtimeError('REMOTE_RESULT_TOO_LARGE', 'the remote MCP server\'s answer is over remoteMaxBytes');
+    }
     entry.answer = answer;
     if (answer instanceof Error) {
       entry.threw = true;
@@ -138,9 +208,22 @@ function makeStandIn({linear, sentry, clock, partsDir = path.join(__dirname, '..
         const bound = boundOf(by);
         if (bound != null && bound.length === 0) throw error('CTX_CALL_UNBOUND', `stand-in: nothing is bound for ${by == null ? 'the scenario' : by}: ${address}`);
         if (bound != null && !bound.includes(address)) throw error('CTX_CALL_UNDECLARED', `stand-in: ${by == null ? 'the scenario' : by} does not declare ${address}`);
-        calls.push({n: ++n, remote: address, by, tool: null, keys: [], args: input, at: clock(), answer: undefined, threw: false});
+        const entry = {n: ++n, remote: address, by, tool: null, keys: [], args: input, at: clock(), answer: undefined, threw: false};
+        calls.push(entry);
         const handler = require(path.join(partsDir, m[1], 'handlers', m[2], `${m[3]}.js`));
-        return handler(input, ctxFor(m[1]));
+        // (logged with its answer, or as one that threw, with the error: the runtime's refusal of it included)
+        try {
+          const result = await handler(input, ctxFor(m[1]));
+          if (maxOutputBytes != null && bytesOf(result) > maxOutputBytes) {
+            throw runtimeError('OUTPUT_TOO_LARGE', `${m[1]}/${m[3]}: its output is over the ${maxOutputBytes}-byte limit (--maxOutputBytes)`);
+          }
+          entry.answer = result;
+          return result;
+        } catch (e) {
+          entry.answer = e;
+          entry.threw = true;
+          throw e;
+        }
       }
     };
   }
