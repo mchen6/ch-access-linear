@@ -7,6 +7,7 @@ const {makeStandIn} = require('../testing/stand-in');
 const {makeLastHop} = require('../lib/last-hop');
 const {makeBatch, PH} = require('../lib/batch');
 const {partsOf, PARTS} = require('../lib/parts');
+const {plain} = require('../lib/plain');
 
 const same = (x) => x;
 const NO_CUTOFF = {notAfter: 1, clock: () => 0, wait: () => new Promise(() => {})}; // the cutoff has its own test (parts.test.js)
@@ -99,6 +100,30 @@ test('a slot holding a Sentry link is refused with no part call', async () => {
   }
 });
 
+test('a \'<\' in one line and a \'>\' in another are not markup: such a draft passes', async () => {
+  const slots = ['Plugin needs Sentry < 8', 'src/ptr.h', 'operator->', 'io/reader.cc', 'read'];
+  const composed = [`Sentry APP-1F: ${slots[0]}`, 'In-app frames:', '```', 'src/ptr.h:7 in operator->', 'io/reader.cc:9 in read', '```'];
+  assert.deepStrictEqual(await hopOf(standIn().ctx)({slots, composed}), {ok: true});
+});
+
+// another issue's link split by markup a page shows as nothing: the chain never passes it on, and the last hop refuses it
+// as it was written
+test('another issue\'s link split by markup: none is left by the whole chain, and the last hop refuses the raw one with no part call', async () => {
+  for (const m of ['<!--a-->', '<!---->', '<?a?>', '<!a>', '<![CDATA[a]]>', '</>', '<!--a>b-->']) {
+    const raw = `boom https${m}://acme-example.sen${m}try${m}.io/issues/APP-2B`;
+    const s = standIn();
+    const {texts: [out], failed} = await makeBatch({...partsOf(s.ctx, NO_CUTOFF), plain})([raw]);
+    assert.strictEqual(failed, false);
+    assert.ok(out === PH || !/<[!?/]|sentry/i.test(out), `${raw} -> ${out}`);
+    const hop = makeLastHop({...partsOf(s.ctx, NO_CUTOFF), plain});
+    assert.deepStrictEqual(await hop({slots: [out], composed: [out, `Sentry issue: ${LINK}`], link: LINK}), {ok: true}, out);
+    const before = partCalls(s).length;
+    assert.deepStrictEqual(await hop({slots: [raw], composed: [raw, `Sentry issue: ${LINK}`], link: LINK}), {ok: false, why: 'input'}, raw);
+    assert.deepStrictEqual(await hop({slots: [], composed: [raw, `Sentry issue: ${LINK}`], link: LINK}), {ok: false, why: 'input'}, `composed only: ${raw}`);
+    assert.strictEqual(partCalls(s).length, before, raw);
+  }
+});
+
 // The invariant match.js depends on, on the COMPOSED text: it holds this issue's link
 // exactly once (on match.js's boundary) and nothing else of a Sentry link's shape. Per-slot checks can't see two slots
 // that join across their boundary.
@@ -106,7 +131,7 @@ test('the composer\'s own text is not read as a Sentry link: a short id starting
   const run = (input) => rawHopOf(standIn().ctx)(input);
   for (const short of ['IOS-1F', 'IO-1', 'IOT-GATEWAY-3']) {
     const link = 'https://' + 'acme-example' + `.sentry.io/issues/${short}`;
-    const composed = [`Sentry ${short}: TypeError in retry`, 'Sentry\'s title:', '> TypeError in retry', `Sentry issue: ${link}`];
+    const composed = [`Sentry ${short}: TypeError in retry`, 'Sentry\'s title:', '```', 'TypeError in retry', '```', `Sentry issue: ${link}`];
     assert.deepStrictEqual(await run({slots: ['TypeError in retry'], composed, link}), {ok: true}, short);
   }
   const frames = ['In-app frames:', '```', `lib/a.js:3 in ${PH}`, 'io/b.js:9 in run', '```'];
