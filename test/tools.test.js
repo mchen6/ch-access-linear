@@ -54,8 +54,9 @@ test('no file but lib/tools.js names a Linear tool or the remote', () => {
 
 test('each builder sends exactly its keys, with the fixed values', () => {
   assert.deepStrictEqual(build('resolveTeam', {key: 'ENG'}), {tool: 'get_team', args: {query: 'ENG'}});
+  // (a link in quotation marks: Linear then finds exactly the issues that hold it)
   assert.deepStrictEqual(build('search', {team: UUID, query: 'https://acme-example.sentry.io/issues/APP-2B'}),
-    {tool: 'list_issues', args: {team: UUID, query: 'https://acme-example.sentry.io/issues/APP-2B', includeArchived: true, limit: 250}});
+    {tool: 'list_issues', args: {team: UUID, query: '"https://acme-example.sentry.io/issues/APP-2B"', includeArchived: true, limit: 250}});
   assert.deepStrictEqual(build('readBack', {team: UUID, createdAt: '2026-12-09T09:50:00.000Z'}),
     {tool: 'list_issues', args: {team: UUID, createdAt: '2026-12-09T09:50:00.000Z', includeArchived: true, limit: 250}});
   assert.deepStrictEqual(build('getIssue', {id: UUID}), {tool: 'get_issue', args: {id: UUID}});
@@ -104,10 +105,12 @@ test('values are checked: the team key\'s shape, a uuid, an ISO time, text', () 
 
 test('search\'s query is one of two shapes: the link, or the fallback\'s short id and word', () => {
   const LINK = 'https://acme-example.sentry.io/issues/APP-2B';
-  for (const query of [LINK, 'APP-2B', 'Timeout', 'APP-2B Timeout', 'CH-E2E-API-1 checkout']) {
+  // (the link goes in quotation marks, and no query that holds one is taken: none can end the marks early)
+  assert.strictEqual(build('search', {team: UUID, query: LINK}).args.query, `"${LINK}"`);
+  for (const query of ['APP-2B', 'Timeout', 'APP-2B Timeout', 'CH-E2E-API-1 checkout']) {
     assert.strictEqual(build('search', {team: UUID, query}).args.query, query, query);
   }
-  for (const query of ['q', 'abc', 'APP-2B  Timeout', 'Timeout APP-2B', 'APP-2B Timeout extra', ' APP-2B', 'APP-2B ', 'app-2b',
+  for (const query of [`"${LINK}"`, `${LINK}"`, `${LINK}" x`, '"APP-2B"', 'q', 'abc', 'APP-2B  Timeout', 'Timeout APP-2B', 'APP-2B Timeout extra', ' APP-2B', 'APP-2B ', 'app-2b',
     'https://acme-example.sentry.io/issues/APP-2B/', 'http://acme-example.sentry.io/issues/APP-2B', 'https://x.invalid/issues/1/', 'ghp_' + 'a1B2'.repeat(9),
     ['password', 'x'.repeat(8)].join('='), 'Time0ut', 'a'.repeat(33), 'APP-2B ' + 'a'.repeat(33), 'Ꭲimeout']) {
     assert.throws(() => build('search', {team: UUID, query}), (e) => e instanceof Refused && e.why === 'input', JSON.stringify(query));

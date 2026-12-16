@@ -45,6 +45,24 @@ test('get_issue adds the state history; list_issues pages items without attachme
   assert.deepStrictEqual(last.body, {issues: [], hasNextPage: false});
 });
 
+test('list_issues cuts a description over 500 characters and says so; get_issue gives the same one whole', async () => {
+  const listed = async (description) => (await read('list_issues', {team: A.TEAM_ID, query: 'APP-2B', includeArchived: true, limit: 250},
+    A.listIssuesAnswer([A.listItem({description})]))).body.issues[0].description;
+  const at = 'x'.repeat(500);
+  assert.strictEqual(await listed(at), at);
+  assert.strictEqual(await listed(`${at}y`), `${'x'.repeat(449)}… (truncated, use \`get_issue\` for full description)`);
+  assert.strictEqual(await listed(null), null);
+  assert.strictEqual((await read('get_issue', {id: A.ISSUE_ID}, A.getIssueAnswer({description: `${at}y`}))).body.description, `${at}y`);
+});
+
+test('a search in quotation marks finds only items holding exactly that text, below the cut too; without them it is loose', async () => {
+  const items = [A.listItem({id: 'ENG-1', description: `${'x'.repeat(600)} APP-2B`}), A.listItem({id: 'ENG-2', description: 'APP-3'}), A.listItem({id: 'ENG-3', description: null})];
+  const ids = async (query) => (await read('list_issues', {team: A.TEAM_ID, query, includeArchived: true, limit: 250}, A.searchAnswer(query, items))).body.issues.map((i) => i.id);
+  assert.deepStrictEqual(await ids('"APP-2B"'), ['ENG-1']);
+  assert.deepStrictEqual(await ids('"APP-9"'), []);
+  assert.deepStrictEqual(await ids('APP-2B'), ['ENG-1', 'ENG-2', 'ENG-3']);
+});
+
 test('get_team and the comments: the probes\' keys, ids as uuids', async () => {
   const team = await read('get_team', {query: 'ENG'}, A.getTeamAnswer());
   assert.deepStrictEqual(sorted(team.body), TEAM.slice().sort());

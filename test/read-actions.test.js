@@ -3,6 +3,7 @@
 // never throws, and calls only the table's tools. Refused input calls nothing.
 const test = require('node:test');
 const assert = require('node:assert');
+const path = require('node:path');
 const {makeStandIn} = require('../testing/stand-in');
 const {moduleDir} = require('./helpers/module-dir');
 
@@ -66,6 +67,78 @@ test('search, readBack and comments: an item that is not an object leaves the li
       assert.deepStrictEqual(await act(s, action, input), {complete: false, why: 'answer'}, `${action} ${JSON.stringify(item)}`);
     }
   }
+});
+
+// a Linear issue of the team whose description the list cut, and its whole text as get_issue gives it
+const A = require('../testing/linear-answers');
+const LINK = 'https://acme-example.sentry.io/issues/APP-2B';
+const cutItems = (n) => Array.from({length: n}, (_, k) => A.listItem({uuid: A.uuidOf(k + 1), id: `ENG-${k + 1}`, description: `${'x'.repeat(600)}\n${LINK}`}));
+const linearWith = (items, get = (id) => A.getIssueAnswer(items.find((i) => i.uuid === id))) => (tool, args) => (tool === 'get_issue' ? get(args.id) : A.searchAnswer(args.query, items));
+
+test('search by a link: in quotation marks, and a text Linear cut comes back whole and marked; one that shows the link is left as it is', async () => {
+  const items = [...cutItems(1), A.listItem({uuid: A.uuidOf(50), id: 'ENG-50', description: `${LINK}\n${'x'.repeat(600)}`, fullText: true})];
+  const s = standIn(linearWith(items));
+  const r = await act(s, 'search', {team: TEAM, query: LINK});
+  assert.deepStrictEqual(r.items.map((i) => [i.id, i.description.length, i.fullText]), [['ENG-1', items[0].description.length, true], ['ENG-50', 500, undefined]]);
+  assert.deepStrictEqual(Object.keys(r).sort(), ['complete', 'items']);
+  assert.deepStrictEqual(remoteCalls(s), [['list_issues', {team: TEAM, query: `"${LINK}"`, includeArchived: true, limit: 250}], ['get_issue', {id: A.uuidOf(1)}]]);
+});
+
+test('search by the short id and a word reads no issue', async () => {
+  const s = standIn(linearWith(cutItems(3)));
+  const r = await act(s, 'search', {team: TEAM, query: 'APP-2B'});
+  assert.deepStrictEqual([r.items.length, remoteCalls(s).length], [3, 1]);
+});
+
+// the part's clock at 1000, in the copy the actions run on
+function clockAt1000(t) {
+  const time = require(path.join(dir.partsDir, 'ch-access-linear', 'lib', 'clock.js'));
+  const real = time.now;
+  t.after(() => { time.now = real; });
+  time.now = () => 1000;
+}
+const searchFor = async (items, notAfter, get) => {
+  const s = standIn(linearWith(items, get));
+  const r = await act(s, 'search', {team: TEAM, query: LINK, ...(notAfter === undefined ? {} : {notAfter})});
+  return [remoteCalls(s).length - 1, r.items.filter((i) => i.fullText === true).length];
+};
+
+test('search by a link: at most 20 issues are read for one notAfter, over every search with it; none past it', async (t) => {
+  clockAt1000(t);
+  const items = cutItems(41);
+  assert.deepStrictEqual(await searchFor(items.slice(0, 15), 5000), [15, 15]);
+  assert.deepStrictEqual(await searchFor(items.slice(0, 15), 5000), [15, 15], 'the same issues again are no new ones');
+  assert.deepStrictEqual(await searchFor(items.slice(15, 21), 5000), [0, 0], 'more than are left: none is read, the match would be unread all the same');
+  assert.deepStrictEqual(await searchFor(items.slice(15, 20), 5000), [5, 5]);
+  assert.deepStrictEqual(await searchFor(items.slice(20, 21), 5000), [0, 0]);
+  assert.deepStrictEqual(await searchFor(items.slice(0, 15), 5001), [15, 15], 'another run');
+  assert.deepStrictEqual(await searchFor(items.slice(0, 20)), [20, 20], 'with no notAfter, a call counts alone');
+  assert.deepStrictEqual(await searchFor(items.slice(0, 21)), [0, 0]);
+  assert.deepStrictEqual(await searchFor(items.slice(0, 3), 999), [0, 0]);
+  assert.deepStrictEqual(await act(standIn(linearWith([])), 'search', {team: TEAM, query: LINK, notAfter: 'soon'}), {complete: false, why: 'input'});
+});
+
+test('an issue read while there was room is read again in the same run, whatever was read since', async (t) => {
+  clockAt1000(t);
+  const made = A.listItem({uuid: A.uuidOf(60), id: 'ENG-60', description: `Sentry issue: ${LINK}A\n\n${'x'.repeat(600)}\n${LINK}`});
+  assert.deepStrictEqual(await searchFor([made], 7000), [1, 1]);
+  assert.deepStrictEqual(await searchFor(cutItems(12), 7000), [12, 12]);
+  assert.deepStrictEqual(await searchFor([made], 7000), [1, 1]);
+  assert.deepStrictEqual(await searchFor([{...made, uuid: A.uuidOf(61)}], 7000), [0, 0], 'a new one finds no room');
+});
+
+test('search by a link: after a read that fails no other is started', async (t) => {
+  clockAt1000(t);
+  const [calls, whole] = await searchFor(cutItems(12), 6000, () => isError);
+  assert.ok(calls <= 3 && whole === 0, `${calls} calls`);
+});
+
+test('search by a link: an issue read whole comes with its state and team as they are now', async () => {
+  const [item] = cutItems(1);
+  const now = {...item, statusType: 'started', completedAt: null, teamId: A.uuidOf(70)};
+  const s = standIn(linearWith([{...item, statusType: 'completed', completedAt: '2026-12-10T09:00:00.000Z'}], () => A.getIssueAnswer(now)));
+  const [got] = (await act(s, 'search', {team: TEAM, query: LINK})).items;
+  assert.deepStrictEqual([got.statusType, got.completedAt, got.teamId], ['started', null, A.uuidOf(70)]);
 });
 
 test('readBack: the creates since a time', async () => {

@@ -30,6 +30,16 @@ const savedIssue = (over = {}) => listItem({attachments: [], documents: [], ...o
 const fetchedIssue = (over = {}) => savedIssue({
   stateHistory: [{startedAt: AT, endedAt: null, state: {id: STATE_ID, name: 'Backlog', type: 'backlog'}}], ...over
 });
+// list_issues answers at most 500 characters of a description: a longer one's first LIST_CUT, then CUT_NOTE. get_issue
+// gives it whole. listIssuesAnswer cuts every item it is given, so a test hands it the whole text.
+const CUT_NOTE = '… (truncated, use `get_issue` for full description)';
+const LIST_CUT = 500 - CUT_NOTE.length;
+const cutItem = (item) => (item != null && typeof item.description === 'string' && item.description.length > 500
+  ? {...item, description: item.description.slice(0, LIST_CUT) + CUT_NOTE} : item);
+// list_issues' search: a query in quotation marks finds only the items whose whole description holds exactly that text;
+// any other query is loose, and here gives every item.
+const foundBy = (query, items) => (/^".+"$/.test(query)
+  ? items.filter((i) => i != null && typeof i.description === 'string' && i.description.includes(query.slice(1, -1))) : items);
 // A page carries a top-level cursor only while hasNextPage is true.
 const page = (key, items, cursor) => (cursor == null ? {[key]: items, hasNextPage: false} : {[key]: items, hasNextPage: true, cursor});
 
@@ -43,10 +53,12 @@ const team = (over = {}) => ({
 });
 
 module.exports = {
-  TEAM_ID, ISSUE_ID, uuidOf, text, listItem, savedIssue, fetchedIssue, comment, team,
+  TEAM_ID, ISSUE_ID, LIST_CUT, CUT_NOTE, uuidOf, text, listItem, savedIssue, fetchedIssue, comment, team,
   saveIssueAnswer: (over) => text(savedIssue(over)),
   getIssueAnswer: (over) => text(fetchedIssue(over)),
-  listIssuesAnswer: (items, {cursor} = {}) => text(page('issues', items, cursor)),
+  listIssuesAnswer: (items, {cursor} = {}) => text(page('issues', items.map(cutItem), cursor)),
+  // a whole search, as Linear answers this query
+  searchAnswer: (query, items) => text(page('issues', foundBy(query, items).map(cutItem))),
   getTeamAnswer: (over) => text(team(over)),
   listCommentsAnswer: (items, {cursor} = {}) => text(page('comments', items, cursor)),
   // save_comment's answer: the probes recorded only that it carries the comment's `id`; the item's shape is assumed

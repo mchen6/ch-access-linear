@@ -373,3 +373,35 @@ both('a lookup Linear refuses with 429 is rate: no part call, no save', async (s
   assert.ok(t.s.calls.every((c) => c.remote === 'linear' && c.tool === 'get_team'));
   assert.strictEqual(t.st.locks, 0);
 });
+
+// Linear's list cuts a long description (testing/linear-answers.js), and get_issue gives it whole
+const searched = (items, get) => ({search: ({query}) => A.searchAnswer(query, items), get: get || (({id}) => A.getIssueAnswer(items.find((i) => i.uuid === id)))});
+const reads = (t) => t.linearCalls().filter((c) => c.tool === 'get_issue').map((c) => c.args.id);
+
+both('an issue whose link is past the list\'s cut gets the comment, and is read once', async (setup) => {
+  const t = setup({linear: searched([holder({description: `${'x'.repeat(500)}\n${desc}`})])});
+  assert.deepStrictEqual([await t.run(), t.saves().length, reads(t)], [WRITTEN, 1, [ISSUE]]);
+  assert.deepStrictEqual(t.linearCalls().find((c) => c.tool === 'list_issues').args.query, `"${LINK}"`);
+});
+
+both('a cut issue closed by the time it is read whole is notOpen', async (setup) => {
+  const item = holder({description: `${'x'.repeat(500)}\n${desc}`});
+  const t = setup({linear: searched([item], () => A.getIssueAnswer({...item, statusType: 'completed', completedAt: '2026-12-10T11:59:00.000Z'}))});
+  assert.deepStrictEqual([await t.run(), t.saves().length], [refused('notOpen'), 0]);
+});
+
+both('an older issue with a longer link, cut off just after this one\'s characters, doesn\'t take the comment\'s place', async (setup) => {
+  const other = holder({uuid: A.uuidOf(2), id: 'ENG-2', createdAt: '2026-12-01T08:00:00.000Z', description: `${'x'.repeat(A.LIST_CUT - LINK.length - 1)}\n${LINK}X\n${'y'.repeat(100)}`});
+  const t = setup({linear: searched([other, holder()])});
+  const r = await t.run();
+  assert.deepStrictEqual([r, t.saves().map((c) => c.args.issueId)], [WRITTEN, [ISSUE]]);
+});
+
+both('a cut issue that can\'t be read whole, or the issue itself answered cut, is unread: no comment', async (setup) => {
+  const item = holder({description: `${'x'.repeat(500)}\n${desc}`});
+  const again = {...item, description: `${'x'.repeat(449)}${A.CUT_NOTE}`};
+  for (const linear of [searched([item], () => new Error('transport')), searched([item], () => A.getIssueAnswer(again)), {get: () => A.getIssueAnswer(again)}]) {
+    const t = setup({linear});
+    assert.deepStrictEqual([await t.run(), t.saves().length], [refused('unread'), 0]);
+  }
+});
