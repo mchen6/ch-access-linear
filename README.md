@@ -7,6 +7,9 @@ is not given it.
 
 It is the Linear side of the sentry-to-linear pack, which files Sentry issues into Linear.
 
+Needs countinghouse 9.0.0 or later. An earlier countinghouse refuses to load this module: it doesn't know the list of
+the remote server's tools the module declares.
+
 ## The actions
 
 Each action is `linearService.<name>`:
