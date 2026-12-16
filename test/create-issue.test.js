@@ -36,6 +36,7 @@ const linearOf = (over = {}) => (tool, args, n) => {
   if (tool === 'get_team') return over.team ? over.team(args, n) : A.getTeamAnswer();
   if (tool === 'list_issues' && 'query' in args) return over.search ? over.search(args, n) : A.listIssuesAnswer([]);
   if (tool === 'list_issues') return over.readBack ? over.readBack(args, n) : A.listIssuesAnswer([]);
+  if (tool === 'get_issue' && over.get) return over.get(args, n);
   if (tool === 'save_issue') return over.save ? over.save(args, n) : A.saveIssueAnswer({uuid: MADE, id: 'ENG-7', teamId: TEAM, url: URL_FULL});
   throw new Error(`no ${tool} call is expected`);
 };
@@ -528,4 +529,140 @@ both('a lookup Linear refuses with 429 is rate: no part call, no save', async (s
   assert.deepStrictEqual(await t.run(), refused('rate'));
   assert.ok(t.s.calls.every((c) => c.remote === 'linear' && c.tool === 'get_team'));
   assert.strictEqual(t.st.locks, 0);
+});
+
+// Linear's list cuts a long description (testing/linear-answers.js), and get_issue gives it whole. `long` puts `line`
+// last, as the pack's older issues have it; `cutIn` puts the cut `keep` characters into `line`. The search is Linear's
+// own: the query in quotation marks finds only what holds that text.
+const long = (line) => `${'x'.repeat(500)}\n${line}`;
+const cutIn = (line, keep) => `${'x'.repeat(A.LIST_CUT - keep - 1)}\n${line}\n${'y'.repeat(100)}`;
+const linear = (items, {readBack = [], get} = {}) => ({search: ({query}) => A.searchAnswer(query, items), readBack: () => A.listIssuesAnswer(readBack),
+  get: ({id}, n) => (get ? get({id}, n) : A.getIssueAnswer(items.find((i) => i.uuid === id)))});
+const reads = (t) => t.linearCalls().filter((c) => c.tool === 'get_issue').map((c) => c.args.id);
+
+both('the search asks for the link in quotation marks', async (setup) => {
+  const t = setup();
+  await t.run();
+  assert.deepStrictEqual(t.linearCalls().filter((c) => c.tool === 'list_issues' && 'query' in c.args).map((c) => c.args.query), [`"${LINK}"`]);
+});
+
+both('an issue whose link is past the list\'s cut is found: an open one is dup, a canceled one notOpen, nothing written', async (setup) => {
+  for (const [over, why] of [[{}, 'dup'], [{statusType: 'canceled', canceledAt: '2026-12-10T09:00:00.000Z'}, 'notOpen']]) {
+    const t = setup({linear: linear([holder({description: long(`Sentry issue: ${LINK}`), ...over})])});
+    const r = await t.run();
+    assert.deepStrictEqual([r, t.saves().length, reads(t)], [refused(why), 0, [A.uuidOf(1)]]);
+  }
+});
+
+both('a cut issue that shows the whole link near its top is decided without a read', async (setup) => {
+  const t = setup({linear: linear([holder({description: `Sentry issue: ${LINK}\n${'x'.repeat(600)}`})])});
+  assert.deepStrictEqual([await t.run(), reads(t)], [refused('dup'), []]);
+});
+
+both('another issue\'s longer link, cut off just after this one\'s characters, is not this issue: the create goes ahead', async (setup) => {
+  const t = setup({linear: linear([holder({description: cutIn(`${LINK}X`, LINK.length)})])});
+  const r = await t.run();
+  assert.deepStrictEqual([r.written, r.why, t.saves().length, reads(t)], [true, undefined, 1, [A.uuidOf(1)]]);
+});
+
+both('a cut issue that can\'t be read whole leaves the issue unread, nothing written: an error, not reached, another issue, no text, cut again, the cutoff passed', async (setup) => {
+  const item = holder({description: long(`Sentry issue: ${LINK}`)});
+  let now = NOW;
+  for (const [name, get, clock] of [
+    ['an error', () => ({isError: true, content: [{type: 'text', text: 'no'}]})],
+    ['not reached', () => new Error('transport')],
+    ['another issue', () => A.getIssueAnswer({...item, uuid: A.uuidOf(99)})],
+    ['no text', () => A.getIssueAnswer({...item, description: undefined})],
+    ['cut again', () => A.getIssueAnswer({...item, description: `${'x'.repeat(449)}${A.CUT_NOTE}`})],
+    ['the cutoff passed', () => { now = NOW + 30001; return A.getIssueAnswer(item); }, () => now]
+  ]) {
+    const t = setup({linear: linear([item], {get}), ...(clock ? {clock} : {})});
+    assert.deepStrictEqual([await t.run(), t.saves().length], [refused('unread'), 0], name);
+  }
+});
+
+both('a text read whole that ends in a person\'s own "(truncated, ...)" is whole', async (setup) => {
+  const t = setup({linear: linear([holder({description: `${long(LINK)}\n(truncated, 300 more lines)`})])});
+  assert.deepStrictEqual(await t.run(), refused('dup'));
+});
+
+both('an uncut text of 500 characters, or a cut whose sentence Linear changed, is read too', async (setup) => {
+  const exact = `${'x'.repeat(500 - LINK.length - 1)}\n${LINK}`;
+  const changed = [holder({description: `${'x'.repeat(480)}... [shortened]     `})];
+  for (const [search, whole] of [[() => A.listIssuesAnswer([holder({description: exact})]), exact], [() => A.text({issues: changed, hasNextPage: false}), long(LINK)]]) {
+    const t = setup({linear: {search, get: () => A.getIssueAnswer(holder({description: whole}))}});
+    assert.deepStrictEqual([await t.run(), reads(t).length], [refused('dup'), 1]);
+  }
+});
+
+// the issues this pack made for Sentry issues whose links are this one's and more (APP-1F and APP-1FA)
+const longer = (n, rest = () => '', line = (l) => l) => Array.from({length: n}, (_, k) => holder({uuid: A.uuidOf(300 + k), id: `ENG-${300 + k}`,
+  description: `Sentry issue: ${line(`${LINK}${(k + 10).toString(36).toUpperCase()}`)}\n\n${rest(k)}${'x'.repeat(600)}`}));
+
+both('cut issues this pack made for longer links don\'t stop the create: at most 10 of them are read, the others are none', async (setup) => {
+  for (const line of [(l) => l, (l) => `[${l}](<${l}>)`]) {
+    const t = setup({linear: linear(longer(25, undefined, line))});
+    const r = await t.run();
+    assert.deepStrictEqual([r.written, reads(t).length, t.saves().length], [true, 10, 1]);
+  }
+});
+
+both('this one\'s link added by hand to an issue made for a longer one is found: below the cut, or shown close to it', async (setup) => {
+  const [made] = longer(1);
+  const near = longer(1, () => `${'x'.repeat(415 - 2 * LINK.length - 20)} ${LINK} `);
+  assert.ok(near[0].description.indexOf(`${LINK} `) + LINK.length > 400 && near[0].description.indexOf(`${LINK} `) + LINK.length < 449, 'shown, past 400');
+  for (const items of [[{...made, description: `${made.description}\nAlso ${LINK}`}], near, [...longer(25).slice(1), ...near]]) {
+    const t = setup({linear: linear(items)});
+    assert.deepStrictEqual([await t.run(), t.saves().length], [refused('dup'), 0]);
+  }
+});
+
+both('this one\'s link below the cut of an issue whose first line is a longer one: found while there is room; with none, the stated limit, it is no match', async (setup) => {
+  const [both1] = longer(1).map((i) => ({...i, title: 'Two errors, one cause', description: `${i.description}\nAlso ${LINK}`}));
+  const others = longer(11).slice(1);
+  for (const [items, want] of [[[both1, ...others], [refused('dup'), 0]], [[...others, both1], [undefined, 1]]]) {
+    const t = setup({linear: linear(items)});
+    const r = await t.run();
+    assert.deepStrictEqual([r.written ? undefined : r, t.saves().length, reads(t).length], [...want, 10]);
+  }
+});
+
+both('a first line with more than the link is a person\'s: the issue is read whatever the room', async (setup) => {
+  const theirs = longer(12, undefined, (l) => `${l} and the ones at the end`).map((i) => ({...i, description: `${i.description}\n${LINK}`}));
+  const t = setup({linear: linear(theirs.map((i, k) => ({...i, createdAt: new Date(NOW - k * 60000).toISOString()})))});
+  assert.deepStrictEqual([await t.run(), reads(t).length], [refused('dup'), 12]);
+});
+
+both('a read that fails on an issue made for a longer link leaves the create as it is', async (setup) => {
+  const t = setup({linear: linear(longer(3), {get: () => new Error('transport')})});
+  assert.strictEqual((await t.run()).written, true);
+});
+
+both('a cut issue whose first line has any other Sentry link is read: this one\'s link stands elsewhere in it', async (setup) => {
+  for (const other of [`https://${ORG}.sentry.io/issues/6789012345/`, `https://${ORG}.sentry.io/issues/APP-9`, `https://other-example.sentry.io/issues/${SHORT}`]) {
+    const t = setup({linear: linear([holder({description: `Sentry issue: ${other}\n\n${long(LINK)}`})])});
+    assert.deepStrictEqual([await t.run(), reads(t).length, t.saves().length], [refused('dup'), 1, 0], other);
+  }
+});
+
+both('at most 20 cut issues are read in a run: with 21 the issue is unread and nothing is written', async (setup) => {
+  for (const [n, why] of [[20, 'dup'], [21, 'unread']]) {
+    const items = Array.from({length: n}, (_, k) => holder({uuid: A.uuidOf(200 + k), id: `ENG-${200 + k}`, createdAt: new Date(NOW - k * 60000).toISOString(), description: long(LINK)}));
+    const t = setup({linear: linear(items)});
+    assert.deepStrictEqual([await t.run(inputOf({notAfter: NOW + 30000 + n})), reads(t).length, t.saves().length], [refused(why), n === 20 ? 20 : 0, 0], String(n));
+  }
+});
+
+both('the cap counts other machines\' creates whose link is past the list\'s cut, by the pack\'s own title; a person\'s long issues don\'t count', async (setup) => {
+  const others = (title) => Array.from({length: 20}, (_, k) => A.listItem({uuid: A.uuidOf(100 + k), id: `ENG-${100 + k}`, title: title(k),
+    description: long('the end'), createdAt: new Date(NOW - 3600000).toISOString()}));
+  for (const [title, full] of [[(k) => `Sentry APP-${100 + k}: TypeError: boom`, true], [(k) => `Sentry APP-${100 + k}`, true],
+    [(k) => `Checkout is slow, part ${k}`, false], [() => 'Sentry sign-in: fails on one browser', false]]) {
+    const t = setup({linear: linear([], {readBack: others(title)})});
+    const r = await t.run();
+    assert.deepStrictEqual(full ? [r, t.saves().length] : [r.written, t.saves().length], full ? [capped('creates'), 0] : [true, 1], title(1));
+  }
+  // one that shows another organization's link is that organization's
+  const theirs = others((k) => `Sentry APP-${100 + k}: boom`).map((i, k) => ({...i, description: `Sentry issue: https://other-example.sentry.io/issues/APP-${100 + k}\n${'x'.repeat(600)}`}));
+  assert.strictEqual((await setup({linear: linear([], {readBack: theirs})}).run()).written, true);
 });

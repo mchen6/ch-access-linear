@@ -16,5 +16,5 @@ test('lib/match.js is the scenario\'s file, by its pinned sha256', () => {
 
 test('it is pure (no require) and exports exactly what the write tools use', () => {
   assert.ok(!/\brequire\s*\(/.test(fs.readFileSync(file, 'utf8')), 'match.js requires nothing');
-  assert.deepStrictEqual(Object.keys(require(file)).sort(), ['OPEN', 'holderOf', 'holdsLink', 'matchOf']);
+  assert.deepStrictEqual(Object.keys(require(file)).sort(), ['OPEN', 'holderOf', 'holdsLink', 'isCut', 'matchOf', 'needsText']);
 });

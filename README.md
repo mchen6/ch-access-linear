@@ -5,7 +5,10 @@ adds comments only in the team the linearTeam setting names, through Linear's MC
 issue. The runtime sends the key to Linear. In a worker, which is how ch-local always runs modules, this module's code
 is not given it.
 
-It is the Linear side of pack 2, which files Sentry issues into Linear.
+It is the Linear side of the sentry-to-linear pack, which files Sentry issues into Linear.
+
+Needs countinghouse 9.0.0 or later. An earlier countinghouse refuses to load this module: it doesn't know the list of
+the remote server's tools the module declares.
 
 ## The actions
 
@@ -21,9 +24,10 @@ Each action is `linearService.<name>`:
 - `pending`: The writes earlier calls started or made for one Sentry organization and one Linear team, from this
   machine's records: those not known to be finished, and those made in the last 24 hours and 10 minutes. It writes
   nothing to Linear and changes none of its records.
-- `createIssue`: Creates one Linear issue in the team for one Sentry issue, in the step's own words, or says why not. It
-  checks the text first, searches Linear for an issue that already links to it, and creates at most 20 issues a team for
-  each Sentry organization, and at most 60 a team from each machine, in any 24 hours.
+- `createIssue`: Creates one Linear issue in the team for one Sentry issue, with a text it builds from that issue's
+  details, or says why not. It checks the text first, searches Linear for an issue that already links to it, and
+  creates at most 20 issues a team for each Sentry organization, and at most 60 a team from each machine, in any 24
+  hours.
 - `addComment`: Adds one comment to the open Linear issue that links to a Sentry issue, or says why not. It finds that
   issue itself, and adds at most one comment an issue in any 23 hours, none from the machine that created the issue in
   the issue's first 23 hours, and, from each machine, 50 a team in any 24 hours.
@@ -36,22 +40,27 @@ Each action is `linearService.<name>`:
   up to 24 hours, finishes with the team it started with.
 - The key is a Linear API key, given to the runtime as the credential `LINEAR_TOKEN`; the runtime sends it to Linear.
   When you make the Linear key, choose 'Only select permissions…' and tick Read, 'Create and update issues' and 'Create
-  comments'; under Team access, choose 'Select teams' and select only the team pack 2 should file into. The narrowest
-  Linear key pack 2 can use can also update issues; pack 2 itself only creates issues and adds comments.
-- Adding a Linear key that can write to ch-access-linear turns writes on: pack 2 then creates issues and adds comments
-  in your team by itself (at most 20 new issues a team for each Sentry organization in any 24 hours, one comment an
-  issue every 23 hours). With a read-only key, pack 2 gives drafts.
+  comments'; under Team access, choose 'Select teams' and select only the team the sentry-to-linear pack should file
+  into. The narrowest Linear key the pack can use can also update issues; the pack itself only creates issues and adds
+  comments.
+- Adding a Linear key that can write to ch-access-linear turns writes on: the sentry-to-linear pack then creates issues
+  and adds comments in your team by itself (at most 20 new issues a team for each Sentry organization in any 24 hours,
+  one comment an issue every 23 hours). With a read-only key, the pack gives drafts.
 
 ## Limits on writes
 
-Pack 2 creates at most 20 new issues a team for each Sentry organization, and at most 60 a team from each machine, in
-any 24 hours, and adds at most one comment an issue every 23 hours (so a daily run comments once a day), none from the
-machine that created the issue in the issue's first 23 hours, and, from each machine, at most 50 comments a team in any
-24 hours. For its first 24 hours of keeping records on a machine, such as a fresh CI runner, it drafts comments instead
-of adding them; new issues are still created.
+The sentry-to-linear pack creates at most 20 new issues a team for each Sentry organization, and at most 60 a team from
+each machine, in any 24 hours, and adds at most one comment an issue every 23 hours (so a daily run comments once a
+day), none from the machine that created the issue in the issue's first 23 hours, and, from each machine, at most 50
+comments a team in any 24 hours. For its first 24 hours of keeping records on a machine, such as a fresh CI runner, it
+drafts comments instead of adding them; new issues are still created.
 
 Here a machine is one ch-access-linear data folder, where these records are kept: two countinghouse homes on one
 computer each have their own and count apart.
+
+These checks look at Linear just before each write. When two machines run the sentry-to-linear pack for the same team
+and their runs overlap, both can pass them: an issue or a comment can then be written twice, and the limit of 20 new
+issues can be passed by a few. Run it from one machine, or set the runs several minutes apart.
 
 The records it keeps on this machine, of writes under way and writes made, are in the module's data folder. No read
 uses a record older than 48 hours, and the next write removes it.

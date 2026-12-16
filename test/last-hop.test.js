@@ -146,6 +146,13 @@ test('the composer\'s own text is not read as a Sentry link: a short id starting
   ]) assert.deepStrictEqual(await run({slots, composed, link}), {ok: false, why: 'input'}, what);
 });
 
+test('the composed text passes whatever its length, the link at its end too: it is never taken for a text a list cut', async () => {
+  const lines = Array.from({length: 30}, () => 'a line of the text as it is sent');
+  for (const composed of [['a title', ...lines, `Sentry issue: ${LINK}`], ['a title', `Sentry issue: ${LINK}`, ...lines]]) {
+    assert.deepStrictEqual(await rawHopOf(standIn().ctx)({slots: [], composed, link: LINK}), {ok: true});
+  }
+});
+
 test('the composed text holds this issue\'s link once and no other Sentry link', async () => {
   const run = (input) => rawHopOf(standIn().ctx)(input);
   const line = `Sentry issue: ${LINK}`;
