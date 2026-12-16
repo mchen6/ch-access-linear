@@ -133,6 +133,65 @@ test('search by a link: after a read that fails no other is started', async (t) 
   assert.ok(calls <= 3 && whole === 0, `${calls} calls`);
 });
 
+test('search by a link: after a read that fails, the issues never asked for don\'t count: a later search of the run still reads', async (t) => {
+  clockAt1000(t);
+  const items = cutItems(36);
+  const [asked] = await searchFor(items.slice(0, 18), 8000, () => isError);
+  assert.ok(asked <= 3, `${asked} calls`);
+  assert.deepStrictEqual(await searchFor(items.slice(18, 35), 8000), [17, 17], 'the ones asked for count, and no more');
+  assert.deepStrictEqual(await searchFor(items.slice(35, 36), 8000), [20 - 17 - asked > 0 ? 1 : 0, 20 - 17 - asked > 0 ? 1 : 0]);
+});
+
+test('search by a link: at most 20 issues are read in a run, also when a search that fails shares its issues with one still reading', async (t) => {
+  clockAt1000(t);
+  const [bad, ...items] = cutItems(37);
+  const asked = new Set();
+  const answer = (id) => { asked.add(id); return id === bad.uuid ? isError : A.getIssueAnswer(items.find((i) => i.uuid === id)); };
+  let release;
+  const firstEnded = new Promise((resolve) => { release = resolve; });
+  const first = searchFor([bad, ...items.slice(0, 18)], 9000, answer);
+  // (the second search has the first one's issues, and its answers come only once the first has failed and ended)
+  const second = searchFor(items.slice(0, 18), 9000, async (id) => { await firstEnded; return answer(id); });
+  await first;
+  release();
+  await second;
+  await searchFor(items.slice(18, 35), 9000, answer);
+  assert.ok(asked.size <= 20, `${asked.size} issues asked for`);
+});
+
+test('search by a link: at most 20 issues are read in a run, also when a search that fails shares its issues with one that has read them', async (t) => {
+  clockAt1000(t);
+  const items = cutItems(35);
+  const asked = new Set();
+  const answer = (id) => { asked.add(id); return A.getIssueAnswer(items.find((i) => i.uuid === id)); };
+  let release;
+  const secondEnded = new Promise((resolve) => { release = resolve; });
+  // (the first search's three reads under way fail once the second has read all the others it counted)
+  const first = searchFor(items.slice(0, 18), 9500, async (id) => { asked.add(id); await secondEnded; return isError; });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepStrictEqual(await searchFor(items.slice(3, 18), 9500, answer), [15, 15]);
+  release();
+  await first;
+  await searchFor(items.slice(18), 9500, answer);
+  assert.ok(asked.size <= 20, `${asked.size} issues asked for`);
+});
+
+test('search by a link: a search keeps the places it has, whatever another one beside it gives back', async (t) => {
+  clockAt1000(t);
+  const items = cutItems(50);
+  // (the second search: refused, with more than are left; or granted, all its reads failing)
+  for (const [notAfter, beside] of [[9600, [...items.slice(3, 18), ...items.slice(20, 26)]], [9700, items.slice(3, 18)]]) {
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    const first = searchFor(items.slice(0, 18), notAfter, async (id) => { await held; return A.getIssueAnswer(items.find((i) => i.uuid === id)); });
+    await new Promise((resolve) => setImmediate(resolve));
+    await searchFor(beside, notAfter, () => isError);
+    assert.deepStrictEqual(await searchFor(items.slice(30, 47), notAfter), [0, 0], 'no place for 17 more');
+    release();
+    assert.deepStrictEqual(await first, [18, 18]);
+  }
+});
+
 test('search by a link: an issue read whole comes with its state and team as they are now', async () => {
   const [item] = cutItems(1);
   const now = {...item, statusType: 'started', completedAt: null, teamId: A.uuidOf(70)};
