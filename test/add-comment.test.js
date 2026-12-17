@@ -405,3 +405,21 @@ both('a cut issue that can\'t be read whole, or the issue itself answered cut, i
     assert.deepStrictEqual([await t.run(), t.saves().length], [refused('unread'), 0]);
   }
 });
+
+both('an entry with no counts is never commented: draftOf refuses it, and Linear gets no save', async (setup) => {
+  const {assemble, draftOf} = require('../lib/issue-report');
+  // (a window as assemble gives it: its times with their milliseconds)
+  const window = {from: '2026-12-03T12:00:00.000Z', to: '2026-12-10T12:00:00.000Z'};
+  const base = entryOf();
+  const {output} = assemble({org: ORG, window, issues: [{shortId: base.shortId, title: 'TypeError: boom', culprit: null, level: 'error', count: null, users: null,
+    firstSeen: '2026-12-09T10:00:00Z', lastSeen: '2026-12-10T11:00:00Z', frames: [], assignedTo: null, linear: base.linear,
+    github: {state: 'off'}, ci: {state: 'off'}}], coverage: {issuesListed: 1, calls: 1, deadlineHit: false, notChecked: []}});
+  assert.strictEqual(output.issues.length, 1, 'issue-report assembles it');
+  const {draft, ...entry} = output.issues[0];
+  assert.strictEqual(draft.kind, 'comment');
+  assert.strictEqual(draftOf({...entry, count: 3, users: 1}, {org: ORG, window}).kind, 'comment', 'with counts, draftOf makes its comment');
+  const t = setup({composer: draftOf});
+  const r = await t.run(inputOf({entry, window}));
+  assert.deepStrictEqual(r, refused('input'));
+  assert.deepStrictEqual(t.saves(), []);
+});

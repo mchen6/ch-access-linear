@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "one Sentry issue's entry, as issue-report's entryOf builds it, without its draft",
+  "title": "one Sentry issue's entry with Sentry's counts, as issue-report's entryOf builds it, without its draft: what a step that writes takes",
   "description": "One file: ch-access-linear's write tools keep a byte-equal copy, and each repository pins its sha256 in a test. A link must also equal https://<org>.sentry.io/issues/<shortId>, rebuilt from the run's org; that check is the reader's, since the org is not in the entry.",
   "type": "object",
   "properties": {
