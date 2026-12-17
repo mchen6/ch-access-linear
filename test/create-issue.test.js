@@ -190,6 +190,54 @@ both('an entry that may already be filed is refused as input, with no call and n
   }
 });
 
+// passedOver: the possible match the user saw and named this issue past (pack 2's file input). It lets an entry through
+// only when it is that entry's own possible match; anything else is refused as input, as an entry that may be filed is.
+both('passedOver lets a possible match\'s entry be created only when it names that match: without it, with another id or another shape, refused', async (setup) => {
+  const possible = {match: null, possibleMatch: 'ENG-3'};
+  const open = {match: {id: 'ENG-3', title: null, state: null, open: true, linkedBySentry: false}, possibleMatch: null};
+  const cases = [[possible, undefined], [possible, 'ENG-4'], [possible, 'eng-3'], [possible, 3], [possible, null], [possible, ['ENG-3']],
+    [open, 'ENG-3'], [{match: null, possibleMatch: null}, 'ENG-3'], [{match: null, possibleMatch: ''}, ''], [{match: null, possibleMatch: 'x'}, 'x']];
+  for (const [linear, passedOver] of cases) {
+    const t = setup();
+    const input = passedOver === undefined ? inputOf({entry: entryOf({linear})}) : inputOf({entry: entryOf({linear}), passedOver});
+    assert.deepStrictEqual(await t.run(input), refused('input'), JSON.stringify([linear, passedOver]));
+    assert.strictEqual(t.s.calls.length, 0);
+    assert.strictEqual(t.st.locks, 0);
+  }
+});
+
+both('passedOver naming the entry\'s own possible match: created once, as any create, after the search by the link', async (setup) => {
+  const t = setup();
+  const r = await t.run(inputOf({entry: entryOf({linear: {match: null, possibleMatch: 'ENG-3'}}), passedOver: 'ENG-3'}));
+  assert.deepStrictEqual(r, {written: true, kind: 'create', linearId: MADE, identifier: 'ENG-7', url: URL_FULL, teamId: TEAM});
+  assert.strictEqual(t.saves().length, 1);
+  assert.ok(t.s.calls.some((c) => c.tool === 'list_issues' && typeof c.args.query === 'string' && c.args.query.includes(LINK)), 'the search by the link still ran');
+  assert.deepStrictEqual(t.st.made.get(KEY), {key: KEY, kind: 'create', linearId: MADE, teamId: TEAM, identifier: 'ENG-7', url: URL_CUT, at: NOW});
+  assert.strictEqual(t.s.violations.length, 0);
+});
+
+both('a possible match named past with issue-report\'s draftOf: the issue is sent as the report shows it, saying the match may be the same', async (setup) => {
+  const {assemble, draftOf} = require('../lib/issue-report');
+  const {output} = assemble({org: ORG, window: {from: '2026-12-03T12:00:00Z', to: '2026-12-10T12:00:00Z'}, issues: [{shortId: SHORT, title: 'TypeError: boom', culprit: null,
+    level: 'error', count: 3, users: 1, firstSeen: '2026-12-09T10:00:00Z', lastSeen: '2026-12-10T11:00:00Z', frames: [{file: 'lib/retry.js', function: null, line: null}],
+    assignedTo: null, linear: {match: null, possibleMatch: 'ENG-3'}, ci: {state: 'off'}, github: {state: 'off'}}],
+  coverage: {issuesListed: 1, calls: 1, deadlineHit: false, notChecked: []}});
+  const {draft, ...entry} = output.issues[0];
+  const t = setup({composer: draftOf});
+  const r = await t.run(inputOf({entry, window: output.window, passedOver: 'ENG-3'}));
+  assert.strictEqual(r.written, true, r.why);
+  const sent = t.saves()[0].args.description;
+  assert.strictEqual(sent, draft.body, 'what is sent is the draft the report shows');
+  assert.ok(sent.split('\n').includes('This may be the same as Linear issue ENG-3.'), sent);
+});
+
+both('passedOver doesn\'t pass an issue the search by the link finds open: refused as a duplicate, nothing saved', async (setup) => {
+  const t = setup({linear: {search: () => A.listIssuesAnswer([A.listItem({id: 'ENG-9', uuid: A.uuidOf(9), teamId: TEAM, description: `Sentry issue: ${LINK}`})])}});
+  const r = await t.run(inputOf({entry: entryOf({linear: {match: null, possibleMatch: 'ENG-3'}}), passedOver: 'ENG-3'}));
+  assert.deepStrictEqual(r, refused('dup'));
+  assert.strictEqual(t.saves().length, 0);
+});
+
 both('input outside what the tool uses is refused as input, with no call', async (setup) => {
   const bad = [
     {team: 'ENG'}, {team: undefined}, {org: 'acme.example'}, {org: 'Acme'}, {notAfter: '1'}, {notAfter: NaN}, {notAfter: Infinity},
