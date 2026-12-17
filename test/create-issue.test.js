@@ -115,6 +115,22 @@ both('an entry issue-report assembles is written whatever its path\'s length: th
   }
 });
 
+both('a draft with no commit found says what GitHub found, as issue-report words it, and is sent as the report shows it', async (setup) => {
+  const {assemble, draftOf} = require('../lib/issue-report');
+  const {output} = assemble({org: ORG, window: {from: '2026-12-03T12:00:00Z', to: '2026-12-10T12:00:00Z'}, issues: [{shortId: SHORT, title: 'TypeError: boom', culprit: null,
+    level: 'error', count: 3, users: 1, firstSeen: '2026-12-09T10:00:00Z', lastSeen: '2026-12-10T11:00:00Z',
+    frames: [{file: 'lib/retry.js', function: null, line: null}, {file: 'lib/queue.js', function: null, line: null}], assignedTo: null,
+    linear: {match: null, possibleMatch: null}, ci: {state: 'noCommit'}, github: {state: 'noHistory', repo: 'acme-example/api', source: 'setting', givenNotUsed: false}}],
+  coverage: {issuesListed: 1, calls: 1, deadlineHit: false, notChecked: []}});
+  const {draft, ...entry} = output.issues[0];
+  const t = setup({composer: draftOf});
+  const r = await t.run(inputOf({entry, window: output.window}));
+  assert.strictEqual(r.written, true, r.why);
+  const sent = t.saves()[0].args.description;
+  assert.strictEqual(sent, draft.body, 'what is sent is the draft the report shows');
+  assert.ok(sent.split('\n').includes('GitHub found no commit on the default branch of `acme-example/api` to the 2 files in the stack trace shown in the year before the issue was first seen.'), sent);
+});
+
 both('the team is the linearTeam setting\'s, looked up first on every call: the issue goes to the team get_team answers', async (setup) => {
   const OTHER = A.uuidOf(50);
   const t = setup({linear: {team: () => A.getTeamAnswer({id: OTHER.toUpperCase()}), save: () => A.saveIssueAnswer({uuid: MADE, id: 'ENG-7', teamId: OTHER, url: URL_FULL})}});
