@@ -666,3 +666,24 @@ both('the cap counts other machines\' creates whose link is past the list\'s cut
   const theirs = others((k) => `Sentry APP-${100 + k}: boom`).map((i, k) => ({...i, description: `Sentry issue: https://other-example.sentry.io/issues/APP-${100 + k}\n${'x'.repeat(600)}`}));
   assert.strictEqual((await setup({linear: linear([], {readBack: theirs})}).run()).written, true);
 });
+
+// An issue asked by its short id has no window's counts: issue-report assembles its entry with both null, for a look
+// that never writes. A write tool never takes one: issue-report's draftOf refuses it, so nothing reaches Linear.
+both('an entry with no counts is never written: draftOf refuses it, and Linear gets no save', async (setup) => {
+  const {assemble, draftOf} = require('../lib/issue-report');
+  // (a window as assemble gives it: its times with their milliseconds)
+  const window = {from: '2026-12-03T12:00:00.000Z', to: '2026-12-10T12:00:00.000Z'};
+  const {output} = assemble({org: ORG, window, issues: [{shortId: SHORT, title: 'TypeError: boom', culprit: null, level: 'error', count: null, users: null,
+    firstSeen: '2026-12-09T10:00:00Z', lastSeen: '2026-12-10T11:00:00Z', frames: [], assignedTo: null, linear: {match: null, possibleMatch: null},
+    github: {state: 'off'}, ci: {state: 'off'}}], coverage: {issuesListed: 1, calls: 1, deadlineHit: false, notChecked: []}});
+  assert.strictEqual(output.issues.length, 1, 'issue-report assembles it');
+  const {draft, ...entry} = output.issues[0];
+  const t = setup({composer: draftOf});
+  const r = await t.run(inputOf({entry, window}));
+  assert.deepStrictEqual(r, refused('input'));
+  assert.deepStrictEqual(t.saves(), []);
+  assert.strictEqual(t.st.intents.size, 0);
+  // (the same entry with counts is written)
+  const counted = await setup({composer: draftOf}).run(inputOf({entry: {...entry, count: 3, users: 1}, window}));
+  assert.strictEqual(counted.written, true, counted.detail);
+});
