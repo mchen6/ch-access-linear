@@ -1040,6 +1040,11 @@
             "title": "a time in ms after which no write is started",
             "type": "integer",
             "minimum": 0
+          },
+          "passedOver": {
+            "title": "the possible match a person saw before naming this issue to be filed: the entry's own linear.possibleMatch, which is then no bar",
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]{0,9}-[0-9]{1,9}$"
           }
         },
         "required": [
