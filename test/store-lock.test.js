@@ -153,7 +153,7 @@ test('the refresh stops when fn ends: the lock left by a holder that crashed aft
   assert.strictEqual(fs.statSync(lockOf(dir)).mtimeMs, before);
 });
 
-test('two takers of one stale lock: one takes it, the other waits for it; fn bodies never overlap (50 rounds)', async () => {
+test('two takers of one stale lock: fn bodies never overlap; one runs, and the other runs too or, in the race the lock\'s Limits name, is LockBusy (50 rounds)', async () => {
   for (let round = 0; round < 50; round++) {
     const dir = tmpDir();
     leftLock(dir, Date.now(), 120);
@@ -167,11 +167,52 @@ test('two takers of one stale lock: one takes it, the other waits for it; fn bod
       runs++;
       inside--;
     };
-    await Promise.all([L.withStoreLock(dir, body), L.withStoreLock(dir, body)]);
+    const settled = await Promise.allSettled([L.withStoreLock(dir, body), L.withStoreLock(dir, body)]);
+    const busy = settled.filter((s) => s.status === 'rejected');
+    for (const s of busy) assert.ok(s.reason instanceof L.LockBusy, `round ${round}: ${s.reason}`);
     assert.strictEqual(most, 1, `round ${round}`);
-    assert.strictEqual(runs, 2, `round ${round}`);
-    assert.deepStrictEqual(fs.readdirSync(dir), [], `round ${round}`);
+    assert.strictEqual(runs, 2 - busy.length, `round ${round}`);
+    assert.ok(runs >= 1, `round ${round}`);
+    if (busy.length === 0) {
+      assert.deepStrictEqual(fs.readdirSync(dir), [], `round ${round}`);
+    } else {
+      // the race below: the winner's lock, put back after its release, is left fresh until it is stale
+      assert.deepStrictEqual(fs.readdirSync(dir), ['store.lock'], `round ${round}`);
+      assert.match(fs.readFileSync(lockOf(dir), 'utf8'), /^[0-9a-f]{32}$/, `round ${round}`);
+    }
   }
+});
+
+// The race lib/store-lock.js's Limits name, forced through each taker's fs: both read one stale lock; A takes it over
+// and makes its own; B's rename then sets A's lock aside; A's release, finding no lock, removes nothing; B, reading a
+// lock other than the stale one, links it back. A's lock is left with no holder: B and a call at once are LockBusy,
+// and a call once it is STALE_S old takes it over. (CI's Windows job met it once in the 50 rounds above.)
+test('two takers of one stale lock, in the race the Limits name: the winner\'s lock is left fresh, every call is busy until it is stale, then it is taken over', async () => {
+  const dir = tmpDir();
+  leftLock(dir, Date.now(), 120, 'stale-one');
+  const gate = () => { let open; const p = new Promise((r) => { open = r; }); return {p, open}; };
+  const [bAtRename, aInside, bRenamed, aDone] = [gate(), gate(), gate(), gate()];
+  const real = fs.promises;
+  // A renames the stale lock only once B has read it too and is about to rename
+  const fspA = {...real, rename: async (...a) => { await bAtRename.p; return real.rename(...a); }};
+  // B renames once A holds its own lock, and reads what it renamed only once A has released
+  const fspB = {...real,
+    rename: async (from, to) => { bAtRename.open(); await aInside.p; await real.rename(from, to); bRenamed.open(); },
+    open: async (p, ...rest) => { if (/\.taken$/.test(p)) await aDone.p; return real.open(p, ...rest); }};
+  const c = fakeTime(Date.now());
+  const a = L.withStoreLock(dir, async () => { aInside.open(); await bRenamed.p; return 'A'; }, {fsp: fspA}).finally(aDone.open);
+  const b = L.withStoreLock(dir, async () => 'B', {fsp: fspB, now: c.now, sleep: c.sleep});
+  assert.strictEqual(await a, 'A');
+  await assert.rejects(b, L.LockBusy);
+  assert.deepStrictEqual(fs.readdirSync(dir), ['store.lock']);
+  const left = fs.readFileSync(lockOf(dir), 'utf8');
+  assert.match(left, /^[0-9a-f]{32}$/);
+  assert.notStrictEqual(left, 'stale-one');
+  await assert.rejects(L.withStoreLock(dir, async () => 'C', {now: c.now, sleep: c.sleep}), L.LockBusy);
+  assert.strictEqual(fs.readFileSync(lockOf(dir), 'utf8'), left);
+  c.t += (L.STALE_S + 2) * 1000;
+  assert.strictEqual(await L.withStoreLock(dir, async () => 'D', {now: c.now, sleep: c.sleep}), 'D');
+  assert.deepStrictEqual(fs.readdirSync(dir), []);
 });
 
 test('a taker that renamed away a lock other than the stale one it read puts it back and does not win', async () => {
